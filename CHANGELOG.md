@@ -2,7 +2,8 @@
 
 ## 1.0.36.16
 
-- See where to find a spell ID in a Wowhead link in Player auras settings.
+- Hide player buffs and debuffs you don't need, like Boosted Rest. Pick an active aura, look up a spell by name or ID, or find its ID on Wowhead. The remaining icons close up to fill the space.
+- The compact combo point preset puts your combo dots to the left of a narrower swing timer row.
 
 ## 1.0.36.15
 
