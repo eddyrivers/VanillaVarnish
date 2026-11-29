@@ -120,11 +120,11 @@ presets["Swing timer row"].nameplates.swingTimers.y = 37
 presets["Swing timer row"].nameplates.comboPoints.y = 23
 
 local compact = VV.Copy(presets["Default"])
-compact.nameplates.comboPoints = {size=10, x=67, y=25, gap=4}
+compact.nameplates.comboPoints = {size=12, x=-25, y=22, gap=4}
 local swings = compact.nameplates.swingTimers
 swings.layout, swings.visibility = "row", "swing"
-swings.width, swings.height = 161, 10
-swings.x, swings.y, swings.gap = 1, 21, 2
+swings.width, swings.height = 124, 10
+swings.x, swings.y, swings.gap = 87, 22, 2
 presets["Combo point class (compact)"] = compact
 
 function VV.PresetNames()

@@ -62,6 +62,13 @@ check(not ui.apply:IsEnabled() and not vv.LoadPreset("Swing timer row") and ns.d
 Mock.lockdown = false
 Mock.Event("PLAYER_REGEN_ENABLED")
 check(ui.apply:IsEnabled() and not vv.LoadPreset("Missing"), "Combat end re-enables Apply; unknown presets preserve settings")
+check(vv.LoadPreset("Combo point class (compact)"), "Compact combo point preset applies")
+local dots = ns.ComboPoints.db
+check(ns.tweaksDB.comboPointsEnabled and dots.size == 12 and dots.x == -25 and dots.y == 22 and dots.gap == 4,
+    "Compact combo point preset applies the enabled dot layout")
+check(ns.tweaksDB.swingsEnabled and ns.db.layout == "row" and ns.db.width == 124 and ns.db.height == 10
+    and ns.db.x == 87 and ns.db.y == 22 and ns.db.gap == 2, "Compact combo point preset applies the enabled swing row")
+check(not vv.PresetModified(), "The compact preset values survive settings normalization")
 
 -- Geometric checks use actual widget sizes and anchors at several pixel scales.
 local stack = ns.CreateStack(UIParent)

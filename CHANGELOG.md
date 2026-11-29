@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.15
+
+- The compact combo point preset places combo dots to the left of a narrower swing timer row.
+
 ## 1.0.36.14
 
 - Find and select active buffs and debuffs in Player auras settings. Look up other spells by exact name or ID, or use the Wowhead link.
