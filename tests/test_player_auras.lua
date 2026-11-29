@@ -92,4 +92,26 @@ function VV.CheckPlayerAuras()
     PlayerFrame.unit = "vehicle"
     DebuffFrame:Update()
     assert(DebuffFrame.buttons[2].auraInstanceID == 12)
+
+    local helpful = {{spellId = 5234, name = "Mark of the Wild"}, secret}
+    local harmful = {{spellId = 1229451, name = "Boosted Rest"}, {spellId = secret, name = "Restricted"}}
+    C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
+        assert(unit == "player")
+        return (filter == "HELPFUL" and helpful or harmful)[index]
+    end
+    C_Spell = {GetSpellInfo = function(query)
+        if query == "Rejuvenation" then return {spellID = 774, name = "Rejuvenation"} end
+    end}
+    local results = VV.PlayerAuras.FindSpells("")
+    assert(#results == 2 and results[1].kind == "Debuff" and results[2].kind == "Buff")
+    results = VV.PlayerAuras.FindSpells("  WILD ")
+    assert(#results == 1 and results[1].id == 5234)
+    results = VV.PlayerAuras.FindSpells("1229451")
+    assert(#results == 1 and results[1].id == 1229451)
+    results = VV.PlayerAuras.FindSpells("Rejuvenation")
+    assert(#results == 1 and results[1].id == 774 and results[1].kind == nil)
+    assert(#VV.PlayerAuras.FindSpells("missing") == 0)
+    assert(VV.PlayerAuras.AddSpellID("1229451", 5234) == "1229451, 5234")
+    assert(VV.PlayerAuras.AddSpellID("1229451, 5234", 5234) == "1229451, 5234")
+    assert(not VV.PlayerAuras.AddSpellID("invalid", 5234))
 end

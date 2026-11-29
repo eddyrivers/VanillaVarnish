@@ -42,6 +42,8 @@ Click a zone heading to collapse or expand it, including in combat. Collapsing a
 
 **Cursor ring.** Open `/vv cursor` and check **Show cursor ring**. The ring starts white with a dark outline and stays visible during combat. Its color, radius, and stroke width save per character.
 
+**Player auras.** Open `/vv auras` and use **Find a spell** to search your active buffs and debuffs or look up an exact spell name or ID. Choose a result and click **Apply**. You can also enter comma-separated IDs directly. For a ranked spell, choose its active aura or open the correct rank on Wowhead and copy the number after `spell=` in the address. [Wowhead Forever spell lookup](https://www.wowhead.com/forever/spells)
+
 **Group Browser:** open `/vv groupbrowser` and check **Compressed view**. Each listing puts the character or leader name, level, class, and activity on the first line, with roles or group makeup alongside. The second line shows playstyle and the current zone when WoW provides them. Right-click the **Players** heading or use **Sort players by** in settings to choose default order, highest level first, class A–Z, or role with tanks first, then healers, then DPS. Sorting works in either layout. Both preferences save with profiles.
 
 ## Commands

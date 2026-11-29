@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.14
+
+- Find and select active buffs and debuffs in Player auras settings. Look up other spells by exact name or ID, or use the Wowhead link.
+
 ## 1.0.36.13
 
 - Hide individual player buffs and debuffs by spell ID. The other icons close up to fill the space.

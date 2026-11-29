@@ -25,6 +25,44 @@ local function isSecret(value)
     return issecretvalue and issecretvalue(value)
 end
 
+function PlayerAuras.FindSpells(query)
+    local search = query:match("^%s*(.-)%s*$")
+    local needle = search:lower()
+    local results, seen = {}, {}
+    local function add(id, name, kind)
+        if isSecret(id) or isSecret(name) or type(id) ~= "number" or type(name) ~= "string" or seen[id] then return end
+        if kind and not name:lower():find(needle, 1, true) and tostring(id) ~= needle then return end
+        results[#results + 1] = {id = id, name = name, kind = kind}
+        seen[id] = true
+    end
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        for _, filter in ipairs({"HELPFUL", "HARMFUL"}) do
+            local kind = filter == "HELPFUL" and "Buff" or "Debuff"
+            for index = 1, 255 do
+                local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, filter)
+                if not ok or (not isSecret(aura) and not aura) then break end
+                if not isSecret(aura) then add(aura.spellId, aura.name, kind) end
+            end
+        end
+    end
+    if search ~= "" and C_Spell and C_Spell.GetSpellInfo then
+        local ok, spell = pcall(C_Spell.GetSpellInfo, tonumber(search) or search)
+        if ok and not isSecret(spell) and spell then add(spell.spellID, spell.name) end
+    end
+    table.sort(results, function(a, b)
+        if a.name == b.name then return a.id < b.id end
+        return a.name < b.name
+    end)
+    return results
+end
+
+function PlayerAuras.AddSpellID(text, id)
+    local ids, normalized = parseIDs(text)
+    if not ids then return nil, "Fix the comma-separated IDs before adding a spell." end
+    if ids[id] then return normalized end
+    return normalized == "" and tostring(id) or normalized .. ", " .. id
+end
+
 local function readSpellID(instanceID)
     local aura = C_UnitAuras.GetAuraDataByAuraInstanceID("player", instanceID)
     if not isSecret(aura) and aura then return aura.spellId end
