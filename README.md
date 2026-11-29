@@ -19,6 +19,7 @@ Open **Settings > AddOns > VanillaVarnish**, or type **`/vv`**. Active settings 
 | Party frames | Up to 16 buffs in two rows, larger player buffs and dispellable debuffs, class-colored health bars, and friendly-spell range fading |
 | Tooltips | Mouse following, configurable offsets, class/difficulty colors, immediate hover dismissal, and optional combat pause |
 | Cursor ring | Optional hollow cursor highlight with adjustable color, radius, and stroke width |
+| Player auras | Hide individual player buffs and debuffs by spell ID |
 | Group Browser | Two-line listing rows and optional player sorting by level, class, or role |
 
 **Nameplates:** choose damage and friendly range spells; unreadable range results keep normal opacity. Quest loot icons include a compact bundled pfQuest Vanilla baseline, so Questie and QuestieDB are optional. Native quest objectives still control progress and completion; native tooltips identify kill and other objectives. An installed drop database can fill quests absent from the baseline. No website-derived Forever overrides are included; changed or new Forever quests may need further coverage. Enable **Include your group's quest objectives** under **Nameplates > Quest icons** to include unfinished loot and kill needs from current party or raid members, even for quests you do not have. Group progress must be supplied by the game's mob tooltip. Swing timers and combo points share a live preview. Positive X moves right; positive Y moves down. Threat colors turn fighting enemies blue when you hold aggro as a tank, or when you avoid aggro as a damage dealer or healer. Enemies tagged by another group keep gray health bars even when your group gains aggro or the Threat colors option is off.
@@ -54,6 +55,7 @@ All VanillaVarnish commands start with `/vv`.
 | `/vv nameplates`, `/vv tracker`, `/vv party`, `/vv tooltips` | Open a module page |
 | `/vv questlog` | Open the separate Quest log settings page |
 | `/vv cursor` | Open Cursor ring settings |
+| `/vv auras` | Open Player auras settings |
 | `/vv groupbrowser`, `/vv lfg` | Open Group Browser settings |
 | `/vv <module> on`, `off`, or `toggle` | Enable or disable a whole module |
 | `/vv nameplates range`, `quests`, `swings`, `combo`, or `focus` | Open a nameplate feature page |

@@ -64,6 +64,12 @@ for path in ROOT.rglob("*.lua"):
     syntax.execute("assert(loadstring(...))", path.read_text(encoding="utf-8-sig"))
 print("PASS: all Lua sources parse as Lua 5.1")
 
+player_auras = runtime()
+player_auras.execute((ROOT / "tests/test_player_auras.lua").read_text())
+load(player_auras, "Modules/PlayerAuras.lua")
+player_auras.execute("VV_TEST_NS.CheckPlayerAuras()")
+print("PASS: player aura filters compact Boosted Rest and Mark of the Wild slots")
+
 np = nameplates()
 np.execute((ROOT / "tests/nameplates/test.lua").read_text())
 print(f"PASS: {np.globals().NST_TEST_CHECKS} nameplate and swing regression checks")
@@ -329,6 +335,6 @@ end
 Mock.Event("PLAYER_LOGIN")
 assert(VV_TEST_NS.Nameplates.tweaksDB == VV_TEST_NS.db.nameplates)
 assert(VV_TEST_NS.Nameplates.db == VV_TEST_NS.db.nameplates.swingTimers)
-assert(#Mock.categories == #VV_TEST_NS.moduleOrder + 10)
+assert(#Mock.categories == #VV_TEST_NS.moduleOrder + 11)
 ''')
 print("PASS: modules disabled at startup can be enabled later; initialization is independent of event dispatch order")

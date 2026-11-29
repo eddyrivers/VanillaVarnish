@@ -60,6 +60,7 @@ function VV.InitDB()
     end
     if type(db.party) ~= "table" then db.party = defaults and defaults.party or {} end
     if type(db.tooltips) ~= "table" then db.tooltips = defaults and defaults.tooltips or {} end
+    if type(db.hiddenAuraSpellIDs) ~= "string" then db.hiddenAuraSpellIDs = "" end
     if type(db.groupBrowser) ~= "table" then db.groupBrowser = {} end
     if type(db.groupBrowser.compressed) ~= "boolean" then db.groupBrowser.compressed = false end
     local browserSort = db.groupBrowser.sort
@@ -134,6 +135,7 @@ function VV.OpenOptions(page)
     VV.OpenSettingsCategory(page == "party" and VV.partyCategory
         or page == "profiles" and VV.profilesCategory
         or page == "cursor" and VV.cursorRingCategory
+        or page == "auras" and VV.playerAurasCategory
         or page == "groupBrowser" and VV.groupBrowserCategory or VV.rootCategory)
 end
 
@@ -155,6 +157,7 @@ SlashCmdList.VANILLAVARNISH = function(message)
     if command == "status" then Status(); return end
     if command == "profiles" or command == "presets" then VV.OpenOptions("profiles"); return end
     if command == "cursor" then VV.OpenOptions("cursor"); return end
+    if command == "auras" then VV.OpenOptions("auras"); return end
     if command == "questlog" then VV.OpenOptions("questLog"); return end
     if command == "groupbrowser" or command == "lfg" then VV.OpenOptions("groupBrowser"); return end
     if key then
@@ -169,7 +172,7 @@ SlashCmdList.VANILLAVARNISH = function(message)
         end
         return
     end
-    VV.Print("/vv opens settings. /vv nameplates, /vv tracker, /vv questlog, /vv party, /vv tooltips, /vv groupbrowser, /vv cursor open settings pages.")
+    VV.Print("/vv opens settings. /vv nameplates, /vv tracker, /vv questlog, /vv party, /vv tooltips, /vv groupbrowser, /vv cursor, /vv auras open settings pages.")
     VV.Print("/vv <module> on | off | toggle controls the whole module and preserves its feature settings.")
     VV.Print("/vv status shows module status. Use /vv <module> help for feature commands.")
 end

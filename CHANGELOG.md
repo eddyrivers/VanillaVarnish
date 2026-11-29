@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.13
+
+- Hide individual player buffs and debuffs by spell ID. The other icons close up to fill the space.
+
 ## 1.0.36.12
 
 - Find your cursor in busy fights with an optional hollow ring. Choose its color, radius, and stroke width in Cursor ring settings.

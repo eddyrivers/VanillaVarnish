@@ -2,7 +2,7 @@
 ## Title: VanillaVarnish
 ## Notes: Modular improvements to Blizzard nameplates, quest tracking, party frames, tooltips, and Group Browser.
 ## Author: Eddy Rivers
-## Version: 1.0.36.12
+## Version: 1.0.36.13
 ## Category: UI Overhaul
 ## X-Curse-Project-ID: 1736142
 ## IconTexture: Interface\Icons\INV_Enchant_DustIllusion
@@ -12,6 +12,7 @@
 
 Core.lua
 Modules\CursorRing.lua
+Modules\PlayerAuras.lua
 Presets.lua
 Profiles.lua
 Modules\Nameplates\QuestDropData.lua
