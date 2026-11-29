@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.16
+
+- See where to find a spell ID in a Wowhead link in Player auras settings.
+
 ## 1.0.36.15
 
 - The compact combo point preset places combo dots to the left of a narrower swing timer row.
