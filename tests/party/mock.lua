@@ -13,6 +13,7 @@ function Widget:GetWidth() return self.width or 14 end
 function Widget:GetNumPoints() return self.point and 1 or 0 end
 function Widget:GetPoint() return unpack(self.point) end
 function Widget:GetLeft() return self.left end
+function Widget:GetTop() return self.top end
 function Widget:GetEffectiveScale() return self.scale or (self.parent and self.parent:GetEffectiveScale()) or 1 end
 function Widget:SetFrameLevel(level) self.level = level end
 function Widget:GetFrameLevel() return self.level or 2 end
@@ -48,6 +49,24 @@ function Widget:HookScript(name, fn)
     end
 end
 function Widget:SetTexture(value) self.textureValue = value end
+function Widget:SetBlendMode(value) self.blendMode = value end
+function Widget:CreateAnimationGroup()
+    local group = {}
+    function group:CreateAnimation(kind)
+        local animation = {kind=kind}
+        function animation:SetFromAlpha(value) self.from = value end
+        function animation:SetToAlpha(value) self.to = value end
+        function animation:SetDuration(value) self.duration = value end
+        function animation:SetSmoothing(value) self.smoothing = value end
+        self.animation = animation
+        return animation
+    end
+    function group:SetLooping(value) self.looping = value end
+    function group:Play() self.playing = true; self.plays = (self.plays or 0) + 1 end
+    function group:Stop() self.playing = false end
+    function group:IsPlaying() return self.playing == true end
+    return group
+end
 function Widget:SetText(value) self.text = value end
 function Widget:Clear() self.cooldownValue, self.durationObject = nil, nil end
 function Widget:SetCooldown(start, duration) self.cooldownValue = {start, duration} end

@@ -1131,9 +1131,38 @@ local function installPartyLayout()
     end
 end
 
+local function stopDebuffGlow(icon)
+    if not icon.vvDispelGlow then return end
+    icon.vvDispelGlow.pulse:Stop()
+    icon.vvDispelGlow:Hide()
+end
+
+local function showDebuffGlow(icon, color)
+    local glow = icon.vvDispelGlow
+    if not glow then
+        glow = icon:CreateTexture(nil, "OVERLAY")
+        glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+        glow:SetBlendMode("ADD")
+        glow:SetPoint("CENTER", icon, "CENTER")
+        glow.pulse = glow:CreateAnimationGroup()
+        local alpha = glow.pulse:CreateAnimation("Alpha")
+        alpha:SetFromAlpha(0.35)
+        alpha:SetToAlpha(1)
+        alpha:SetDuration(0.6)
+        alpha:SetSmoothing("IN_OUT")
+        glow.pulse:SetLooping("BOUNCE")
+        icon.vvDispelGlow = glow
+    end
+    glow:SetSize(icon:GetWidth() * 1.8, icon:GetHeight() * 1.8)
+    glow:SetVertexColor(color.r, color.g, color.b)
+    glow:Show()
+    if not glow.pulse:IsPlaying() then glow.pulse:Play() end
+end
+
 local function restoreDebuffs(state)
-    if not state.debuffStyles or InCombatLockdown() then return end
+    if not state.debuffStyles then return end
     for icon, original in pairs(state.debuffStyles) do
+        stopDebuffGlow(icon)
         attempt(function()
             icon:SetSize(original.width, original.height)
             icon:ClearAllPoints()
@@ -1150,15 +1179,18 @@ local function updateDebuffs(state)
         restoreDebuffs(state)
         return
     end
-    -- Debuff geometry already waits for combat to end. Do not query the
-    -- restricted aura reader when no decoration can be applied anyway.
-    if InCombatLockdown() then return end
     local unit, pool = memberUnit(member), member.AuraFramePool
-    if not unit or not pool or not pool.EnumerateActive or not C_UnitAuras then return end
+    if not unit or not pool or not pool.EnumerateActive then return end
+    local container = member.AuraFrameContainer
+    if container and container.Layout and state.debuffContainer ~= container then
+        state.debuffContainer = container
+        -- Run after native pooling and layout finish, including in combat.
+        hooksecurefunc(container, "Layout", queueRefresh)
+    end
     -- RAID is the client's capability filter for harmful auras the player can
     -- dispel; this follows learned spells rather than guessing from class.
     local dispellable = {}
-    if C_UnitAuras.GetUnitAuras then
+    if not InCombatLockdown() and C_UnitAuras and C_UnitAuras.GetUnitAuras then
         local ok, list = attempt(C_UnitAuras.GetUnitAuras, unit, "HARMFUL|RAID", AURA_SCAN_LIMIT)
         if ok and type(list) == "table" then
             for index = 1, AURA_SCAN_LIMIT do
@@ -1170,7 +1202,7 @@ local function updateDebuffs(state)
             end
         end
     end
-    local icons, any = {}, false
+    local icons = {}
     for icon in pool:EnumerateActive() do
         -- Native portrait frames can leave showBuffs/isBuff nil for debuffs.
         -- A restricted flag is still unknown and must not be interpreted.
@@ -1178,14 +1210,38 @@ local function updateDebuffs(state)
             local id = readable(icon.auraInstanceID)
             local kind = type(id) == "number" and dispellable[id] or nil
             local color = kind and ((DebuffTypeColor and DebuffTypeColor[kind]) or debuffColors[kind])
+            -- Native Setup marks capability-filtered debuffs with RAID and
+            -- supplies their border color. Use only readable display state;
+            -- never call a restricted aura reader from addon code in combat.
+            if not color and readable(icon.filter) == "RAID" and icon.DebuffBorder then
+                local ok, nativeColor = attempt(function()
+                    return {icon.DebuffBorder:GetVertexColor()}
+                end)
+                if ok and type(readable(nativeColor[1])) == "number"
+                    and type(readable(nativeColor[2])) == "number" and type(readable(nativeColor[3])) == "number" then
+                    color = {r=nativeColor[1], g=nativeColor[2], b=nativeColor[3]}
+                end
+            end
             local order = readable(icon.layoutIndex)
             icons[#icons + 1] = {icon=icon, color=color, order=type(order) == "number" and order or #icons + 1}
-            any = any or color ~= nil
         end
     end
-    if not any then restoreDebuffs(state); return end
     table.sort(icons, function(a, b) return a.order < b.order end)
     state.debuffStyles = state.debuffStyles or {}
+    -- Member height includes our buff rows, so its center moves as buffs grow.
+    -- Use the portrait's center instead, and place the row beyond the bars.
+    local portrait = member.Portrait or member.portrait
+    local centerY = -24.5 -- Native 37px portrait, 6px below the member's top.
+    if portrait and portrait.GetTop and member.GetTop then
+        local ok, offset = attempt(function()
+            local top, memberTop = readable(portrait:GetTop()), readable(member:GetTop())
+            local height = readable(portrait:GetHeight())
+            if type(top) == "number" and type(memberTop) == "number" and type(height) == "number" then
+                return top - height / 2 - memberTop
+            end
+        end)
+        if ok and type(offset) == "number" then centerY = offset end
+    end
     local previous
     for _, entry in ipairs(icons) do
         local icon, color = entry.icon, entry.color
@@ -1205,6 +1261,7 @@ local function updateDebuffs(state)
                 if not debuffHooks[icon] then
                     debuffHooks[icon] = true
                     icon:HookScript("OnHide", function()
+                        stopDebuffGlow(icon)
                         local saved = state.debuffStyles and state.debuffStyles[icon]
                         if not saved then return end
                         -- OnHide also runs when the parent disappears. Restore
@@ -1223,14 +1280,14 @@ local function updateDebuffs(state)
                 end
             end
             icon:SetSize(original.width * (color and 2 or 1), original.height * (color and 2 or 1))
-            if previous then
-                icon:ClearAllPoints()
-                icon:SetPoint("TOPLEFT", previous, "TOPRIGHT", ICON_GAP, 0)
-            end
+            icon:ClearAllPoints()
+            if previous then icon:SetPoint("LEFT", previous, "RIGHT", 8, 0)
+            else icon:SetPoint("LEFT", member, "TOPRIGHT", 8, centerY) end
             if icon.DebuffBorder then
                 if color then icon.DebuffBorder:SetVertexColor(color.r, color.g, color.b, 1)
                 elseif original.color then icon.DebuffBorder:SetVertexColor(unpack(original.color)) end
             end
+            if color then showDebuffGlow(icon, color) else stopDebuffGlow(icon) end
         end)
         previous = icon
     end

@@ -87,21 +87,93 @@ for index, kind in ipairs({"Curse", "Poison", "Magic", "Disease"}) do
     Mock.dispellable.party1[index] = {auraInstanceID=100+index, dispelName=kind}
 end
 native[1].isBuff = nil -- Native Setup forwards a nil showBuffs flag for debuffs.
+member.top, member.Portrait.top = 200, 194
+member.Portrait:SetSize(37, 37)
+member.AuraFrameContainer = {Layout=function()
+    for index, icon in ipairs(native) do
+        icon:ClearAllPoints()
+        icon:SetPoint("TOPLEFT", member, "BOTTOMLEFT", (index-1)*16, 0)
+    end
+end}
 Mock.Event("UNIT_AURA", "party1")
 local expected = {{0.6, 0, 1}, {0, 0.6, 0}, {0.2, 0.6, 1}, {0.6, 0.4, 0}}
 for index, icon in ipairs(native) do
     assert(icon.width == 28 and icon.height == 28, "Player-dispellable native debuffs are doubled")
     for channel = 1, 3 do assert(icon.DebuffBorder.color[channel] == expected[index][channel]) end
-    if index > 1 then assert(icon.point[2] == native[index-1] and icon.point[4] == 2, "Enlarged debuffs do not overlap") end
+    if index > 1 then
+        assert(icon.point[1] == "LEFT" and icon.point[2] == native[index-1] and icon.point[4] == 8,
+            "Debuffs are centered in a separate row with clearance for their glow")
+    else
+        assert(icon.point[1] == "LEFT" and icon.point[2] == member and icon.point[3] == "TOPRIGHT"
+            and icon.point[4] == 8 and icon.point[5] == -24.5,
+            "The debuff row sits beyond the bars at portrait height, clear of buffs")
+    end
+    local glow = assert(icon.vvDispelGlow)
+    assert(glow:IsShown() and glow.pulse:IsPlaying() and glow.pulse.looping == "BOUNCE")
+    assert(glow.pulse.animation.from == 0.35 and glow.pulse.animation.to == 1
+        and glow.pulse.animation.duration == 0.6, "Dispellable debuffs have a repeating soft pulse")
+    for channel = 1, 3 do assert(glow.color[channel] == expected[index][channel]) end
 end
+local pulse = native[1].vvDispelGlow.pulse
+local plays = pulse.plays
+Mock.Event("UNIT_AURA", "party1")
+assert(pulse.plays == plays, "Aura refreshes must not restart the pulse")
 Mock.dispellable.party1[2] = nil
 Mock.Event("UNIT_AURA", "party1")
 assert(native[2].width == 14 and native[1].width == 28, "Only currently dispellable auras are enlarged")
+assert(not native[2].vvDispelGlow:IsShown() and not native[2].vvDispelGlow.pulse:IsPlaying(),
+    "A debuff that is no longer dispellable loses its glow")
+Mock.dispellable.party1 = {}
+Mock.Event("UNIT_AURA", "party1")
+assert(native[1].point[3] == "TOPRIGHT" and native[1].point[5] == -24.5,
+    "Ordinary debuffs also stay clear of the buff rows")
+Mock.dispellable.party1 = {{auraInstanceID=101, dispelName="Curse"}}
+Mock.Event("UNIT_AURA", "party1")
+native[1]:Hide()
+assert(native[1].width == 14 and not pulse:IsPlaying() and not native[1].vvDispelGlow:IsShown(),
+    "Pool release removes the glow and enlarged sizing immediately")
+native[1]:Show()
+Mock.Event("UNIT_AURA", "party1")
+-- Native Setup passes the RAID capability filter and type color to the icon.
+-- This display state stays usable without addon aura queries during combat.
+native[1].filter = "RAID"
+local auraReader = C_UnitAuras.GetUnitAuras
+local combatReads = 0
+C_UnitAuras.GetUnitAuras = function(unit, filter, ...)
+    if filter == "HARMFUL|RAID" then
+        combatReads = combatReads + 1
+        error("Combat addon debuff reads are forbidden")
+    end
+    return auraReader(unit, filter, ...)
+end
+Mock.combat = true
+member.AuraFrameContainer:Layout()
+Mock.Event("UNIT_AURA", "target") -- Flush only the native layout post-hook.
+assert(native[1].point[3] == "TOPRIGHT" and native[1].width == 28 and pulse:IsPlaying(),
+    "Native combat layout is followed by the separate dispel row without addon aura reads")
+native[1]:Hide()
+native[1].auraInstanceID = 500
+native[1].DebuffBorder:SetVertexColor(0, 0.6, 0, 1)
+native[1]:Show()
+Mock.Event("UNIT_AURA", "party1")
+assert(native[1].width == 28 and native[1].vvDispelGlow.color[2] == 0.6 and pulse:IsPlaying(),
+    "A newly pooled combat dispel uses the native capability filter and color")
+native[1].filter = {secret=true}
+Mock.Event("UNIT_AURA", "party1")
+assert(native[1].width == 14 and not pulse:IsPlaying(), "An unreadable capability cannot trigger a glow")
+native[1].filter = "RAID"
+Mock.Event("UNIT_AURA", "party1")
 vv.Party.SetOption("buffs", false)
+assert(combatReads == 0, "Combat debuff decoration never calls the restricted debuff reader")
 for index, icon in ipairs(native) do
     assert(icon.width == 14 and icon.point[2] == member and icon.point[4] == (index-1)*16,
         "Disabling restores native aura geometry")
+    assert(not icon.vvDispelGlow:IsShown() and not icon.vvDispelGlow.pulse:IsPlaying(),
+        "Disabling restores native debuffs without a lingering glow")
 end
+Mock.combat = false
+C_UnitAuras.GetUnitAuras = auraReader
+native[1].filter = nil
 vv.Party.SetOption("buffs", true)
 
 local compact = CreateFrame("Frame")

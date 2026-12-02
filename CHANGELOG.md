@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.17
+
+- bugfix: Party debuffs sit to the right of the frame at portrait height, clear of buffs. Debuffs you can dispel are larger and pulse with a glow matching their type.
+
 ## 1.0.36.16
 
 - Hide player buffs and debuffs you don't need, like Boosted Rest. Pick an active aura, look up a spell by name or ID, or find its ID on Wowhead. The remaining icons close up to fill the space.

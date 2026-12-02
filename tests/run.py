@@ -190,7 +190,7 @@ styles.execute("VV_TEST_NS.RegisterOptions = function() end; VV_TEST_NS.InitDB()
 load(styles, "Modules/Party/NativeBuffs.lua")
 load(styles, "Modules/Party/PartyTweaks.lua")
 styles.execute((ROOT / "tests/test_party_styles.lua").read_text())
-print("PASS: raid-style colors and aura suppression, player buff priority/size, native dispellable debuff size/borders/restoration")
+print("PASS: raid-style colors, player buff priority/size, portrait-aligned debuffs, dispel glow, combat layout, and restoration")
 
 compact_roles = runtime()
 compact_roles.execute((ROOT / "tests/party/mock.lua").read_text())
