@@ -2,7 +2,8 @@
 
 ## 1.0.36.17
 
-- bugfix: Party debuffs sit to the right of the frame at portrait height, clear of buffs. Debuffs you can dispel are larger and pulse with a glow matching their type.
+- bugfix: Party buffs no longer cover debuffs. Debuffs now sit to the right of each party frame, lined up with the portrait.
+- Debuffs you can dispel stand out with larger icons and a soft, pulsing glow colored by debuff type. A little less clutter, a little more cure.
 
 ## 1.0.36.16
 
