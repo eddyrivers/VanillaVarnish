@@ -81,6 +81,7 @@ local presets = {
             ["swingsEnabled"] = true,
             ["threatColorsEnabled"] = true,
             ["focusEnabled"] = false,
+            ["factionIcons"] = true,
             ["focusMode"] = "tank",
             ["focusScale"] = 0.75,
             ["focusOpacity"] = 0.5,

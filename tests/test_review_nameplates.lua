@@ -17,6 +17,32 @@ ns.SetRangeSpell("damage", "Moonfire")
 Mock.Event("NAME_PLATE_UNIT_ADDED", "nameplate1")
 Mock.Tick(0.2)
 check(marker(first, "loot"):IsShown(), "Normal quest objectives still produce markers")
+local function factionIcon(plate)
+    for _, frame in ipairs(Mock.frames) do
+        if frame.parent == plate.UnitFrame and frame.kind == "pvpFaction" then return frame end
+    end
+end
+local icon = factionIcon(first)
+check(icon and not icon:IsShown(), "Unflagged units do not show a faction icon")
+Mock.pvp, Mock.factions = {nameplate1 = true}, {nameplate1 = "Alliance"}
+Mock.Event("UNIT_FACTION", "nameplate1")
+check(icon:IsShown() and icon.texture.texture == "Interface\\TargetingFrame\\UI-PVP-Alliance",
+    "PvP-flagged Alliance players show the Alliance icon")
+local healthBar = first.UnitFrame.HealthBarsContainer.healthBar
+check(icon.height == healthBar.height * 1.2, "The faction icon scales slightly taller than its health bar")
+local iconPoint = icon.points[#icon.points]
+check(iconPoint[1] == "RIGHT" and iconPoint[2] == healthBar and iconPoint[3] == "LEFT"
+    and iconPoint[4] > 0 and iconPoint[4] < 2, "The icon overlaps the health bar's left edge by about one screen pixel")
+healthBar:SetHeight(14)
+Mock.Tick(0.2)
+check(icon.height == 14 * 1.2, "The faction icon follows changes to health bar height")
+Mock.factions.nameplate1 = "Horde"
+Mock.Event("UNIT_FACTION", "nameplate1")
+check(icon.texture.texture == "Interface\\TargetingFrame\\UI-PVP-Horde", "Faction changes update the icon")
+ns.SetFeature("factionIcons", false)
+check(not icon:IsShown(), "The PvP faction icon setting disables icons immediately")
+ns.SetFeature("factionIcons", true)
+check(icon:IsShown(), "Re-enabling PvP faction icons refreshes active plates")
 
 -- A pooled frame can be reassigned before an old removal notification arrives.
 Mock.plates.nameplate2, Mock.units.nameplate2 = first, true

@@ -150,6 +150,8 @@ function Mock.Plate(unit)
     plate.unit = unit
     plate.UnitFrame = CreateFrame("Frame", nil, plate)
     plate.UnitFrame.HealthBarsContainer = CreateFrame("Frame", nil, plate.UnitFrame)
+    plate.UnitFrame.HealthBarsContainer.healthBar = CreateFrame("StatusBar", nil, plate.UnitFrame.HealthBarsContainer)
+    plate.UnitFrame.HealthBarsContainer.healthBar:SetSize(120, 10)
     Mock.plates[unit] = plate
     return plate
 end
@@ -229,6 +231,8 @@ end
 function UnitCanAttack() return not Mock.friendly end
 function UnitCanAssist() return Mock.friendly == true end
 function UnitIsPlayer() return false end
+function UnitIsPVP(unit) return Mock.pvp and Mock.pvp[unit] or false end
+function UnitFactionGroup(unit) return Mock.factions and Mock.factions[unit] end
 function UnitName() return "Tester" end
 function UnitGUID(unit)
     return Mock.guids and Mock.guids[unit] or "Creature-0-0-0-0-123-0"

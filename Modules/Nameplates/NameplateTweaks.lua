@@ -334,6 +334,11 @@ local function StateFor(plate)
     local state = frames[frame]
     if not state then
         state = { frame = frame, baseAlpha = SafeCall(frame.GetAlpha, frame), markers = {} }
+        state.pvpIcon = CreateFrame("Frame", nil, frame)
+        state.pvpIcon.kind = "pvpFaction"
+        state.pvpIcon:Hide()
+        state.pvpIcon.texture = state.pvpIcon:CreateTexture(nil, "ARTWORK")
+        state.pvpIcon.texture:SetAllPoints(state.pvpIcon)
         for _, kind in ipairs({"loot", "kill", "other"}) do
             state.markers[kind] = CreateMarker(frame, kind)
         end
@@ -346,6 +351,35 @@ local function StateFor(plate)
         end)
     end
     return state
+end
+
+local function UpdateFactionIcon(state)
+    local icon = state.pvpIcon
+    local unit = state.unit
+    if not icon then return end
+    if not VV.IsModuleEnabled("nameplates") or not db.factionIcons
+        or SafeCall(UnitIsPVP, unit) ~= true then
+        icon:Hide()
+        return
+    end
+    local faction = SafeCall(UnitFactionGroup, unit)
+    local texture = faction == "Alliance" and "Interface\\TargetingFrame\\UI-PVP-Alliance"
+        or faction == "Horde" and "Interface\\TargetingFrame\\UI-PVP-Horde"
+    local healthBar = state.frame.HealthBarsContainer and state.frame.HealthBarsContainer.healthBar
+        or state.frame.healthBar
+    local height = healthBar and SafeCall(healthBar.GetHeight, healthBar)
+    if not texture or type(height) ~= "number" or height <= 0 then
+        icon:Hide()
+        return
+    end
+    icon.texture:SetTexture(texture)
+    icon:ClearAllPoints()
+    local pixel = PixelUtil and PixelUtil.GetPixelToUIUnitFactor
+        and PixelUtil.GetPixelToUIUnitFactor() / icon:GetEffectiveScale() or 1
+    icon:SetSize(height * 1.2, height * 1.2)
+    -- Let the faction badge sit just over the health bar's left edge.
+    icon:SetPoint("RIGHT", healthBar, "LEFT", pixel, 0)
+    icon:Show()
 end
 
 local function UpdateMarkers(state)
@@ -481,6 +515,7 @@ local function UpdateAppearance(state, target)
     state.faded = IsOutOfRange(state.unit)
     SetFocusScale(state, scale)
     ApplyAlpha(state)
+    UpdateFactionIcon(state)
 end
 
 local function UpdateAppearances()
@@ -513,6 +548,7 @@ RemoveUnit = function(unit)
         state.focusScale = nil
     end
     for _, marker in pairs(state.markers) do marker:Hide() end
+    if state.pvpIcon then state.pvpIcon:Hide() end
     active[unit] = nil
 end
 
@@ -560,7 +596,7 @@ function ns.SetFeature(key, value)
     if key == "focusEnabled" then return ns.SetFocusOption(key, value) end
     if key ~= "rangeEnabled" and key ~= "markers" and key ~= "swingsEnabled"
         and key ~= "comboPointsEnabled" and key ~= "questieFallback" and key ~= "groupQuestMarkers"
-        and key ~= "threatColorsEnabled" and key ~= "ignoreMinRange" then return false end
+        and key ~= "threatColorsEnabled" and key ~= "ignoreMinRange" and key ~= "factionIcons" then return false end
     db[key] = value
     ns.RefreshTweaks()
     if ns.Refresh then ns.Refresh() end
@@ -612,6 +648,7 @@ local function Status()
         .. "; swing timers: " .. (db.swingsEnabled and "on" or "off")
         .. "; combo points: " .. (db.comboPointsEnabled and "on" or "off")
         .. "; threat colors: " .. (db.threatColorsEnabled and "on" or "off") .. ".")
+    Print("PvP faction icons: " .. (db.factionIcons and "on" or "off") .. ".")
     Print(string.format("Out-of-range opacity: %g%% of normal.", db.rangeOpacity * 100))
     Print(string.format("Combat focus: %s (%s, %g%% size, %g%% opacity).", db.focusEnabled and "on" or "off",
         db.focusMode == "tank" and "Tank" or "Damage / Healer", db.focusScale * 100, db.focusOpacity * 100))
@@ -631,7 +668,8 @@ local function Slash(message)
     local feature = ({range = "rangeEnabled", quests = "markers", questicons = "markers",
         markers = "markers", swings = "swingsEnabled", swing = "swingsEnabled",
         combo = "comboPointsEnabled", combos = "comboPointsEnabled",
-        threat = "threatColorsEnabled", aggro = "threatColorsEnabled", focus = "focusEnabled"})[command]
+        threat = "threatColorsEnabled", aggro = "threatColorsEnabled", focus = "focusEnabled",
+        pvp = "factionIcons", pvpicons = "factionIcons", faction = "factionIcons"})[command]
     local mode = rest:lower()
     if feature and (mode == "on" or mode == "off" or mode == "toggle") then
         ns.SetFeature(feature, mode == "on" or mode == "toggle" and not db[feature])
@@ -694,6 +732,7 @@ local function Slash(message)
     Print("/vv nameplates status; /vv nameplates debug. Settings save per character.")
     Print("/vv nameplates threat on or off — toggle role-aware threat colors.")
     Print("/vv nameplates focus on or off — toggle combat focus.")
+    Print("/vv nameplates pvpicons on or off - toggle PvP faction icons.")
     if ns.SwingHelp then ns.SwingHelp() end
 end
 
@@ -709,6 +748,7 @@ function ns.InitializeTweaks()
     if type(db.swingsEnabled) ~= "boolean" then db.swingsEnabled = true end
     if type(db.comboPointsEnabled) ~= "boolean" then db.comboPointsEnabled = true end
     if type(db.threatColorsEnabled) ~= "boolean" then db.threatColorsEnabled = true end
+    if type(db.factionIcons) ~= "boolean" then db.factionIcons = true end
     if type(db.questieFallback) ~= "boolean" then db.questieFallback = false end
     if type(db.groupQuestMarkers) ~= "boolean" then db.groupQuestMarkers = false end
     local opacity = Known(db.rangeOpacity)

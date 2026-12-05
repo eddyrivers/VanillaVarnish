@@ -64,6 +64,8 @@ function ns.RegisterFeatureOptions()
         "Blue on fighting enemies when tanks hold aggro, or damage dealers and healers do not. Enemies tagged by another group stay gray.")
     FeatureCheck(root, "focusEnabled", "Combat focus", -286, "focusEnabled",
         "Shrink and fade lower-priority enemies in combat.")
+    FeatureCheck(root, "factionIcons", "PvP faction icons", -326, "factionIcons",
+        "Show an Alliance or Horde icon beside the health bar of PvP-flagged targets.")
     VV.RegisterOptions()
     ns.rootCategory = VV.rootCategory
     ns.nameplateCategory = Settings.RegisterCanvasLayoutSubcategory(VV.rootCategory, root, "Nameplates")
