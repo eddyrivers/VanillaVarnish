@@ -26,8 +26,9 @@ Mock.Event("UNIT_AURA", "party1")
 check(icons[1].borderInset == 0.4 and icons[3].borderInset == 0.4 and icons[2].borderInset == 1,
     "Drinking and player borders remain one screen pixel as the party frame scales")
 check(icons[5].texture.textureValue == 1 and icons[6].texture.textureValue == 2, "Remaining buffs retain native order")
-check(icons[8].point[5] == 0 and icons[9].point[4] == 0 and icons[9].point[5] == -21
-    and icons[16].point[5] == -21, "Eight icons per row wrap without widening the row")
+check(icons[1].point[5] == -1 and icons[8].point[5] == -1
+    and icons[9].point[4] == 0 and icons[9].point[5] == -22
+    and icons[16].point[5] == -22, "Eight icons per row wrap with an inset border and without widening the row")
 for _, icon in ipairs(icons) do
     check(icon.point[4] + icon:GetWidth() <= row:GetWidth(), "Icons remain inside row width")
 end

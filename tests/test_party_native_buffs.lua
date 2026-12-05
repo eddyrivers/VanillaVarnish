@@ -81,11 +81,14 @@ Mock.auras.party2 = {{icon=25, auraInstanceID=201, applications=1}}
 Mock.Event("PLAYER_LOGIN")
 local row = assert(Mock.Row(member))
 local ordinaryIcon = Mock.Icons(row)[1]
+check(ordinaryIcon.point[1] == "TOPLEFT" and ordinaryIcon.point[5] == -1,
+    "The first buff row sits one pixel inside the row edge so its top border stays visible")
 check(#containers == 2, "Hidden roster slots also prepare a native combat display")
 local container
 for _, frame in ipairs(containers) do if frame.parent == row then container = frame end end
 check(container and container.unit == "party1" and not container.enabled and ordinaryIcon:IsShown(),
     "Normal buff rendering is retained outside combat")
+check(container.point[5] == -1, "The native combat list also leaves a one-pixel inset above its first row")
 check(container.filter == "HELPFUL" and container.options.maxFrameCount == 16
     and container.options.sortMethod == AuraContainerSortMethod.Default, "Native display is limited to sixteen helpful buffs")
 check(container.lineWidth == 126 and container.options.layout.elementWidth == 14

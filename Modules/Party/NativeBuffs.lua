@@ -1,6 +1,6 @@
 local _, VV = ...
 local addon = VV.Party
-local SIZE, GAP, PER_ROW, LIMIT = 14, 2, 8, 16
+local SIZE, GAP, PER_ROW, LIMIT, TOP_INSET = 14, 2, 8, 16, 1
 
 function addon.NativeBuffsAvailable()
     return type(AuraContainerSortMethod) == "table" and type(CustomAuraContainerGroupDefaultOptions) == "table"
@@ -45,7 +45,9 @@ function addon.CreateNativeBuffs(parent)
         container = CreateFrame("AuraContainer", nil, parent, "CustomAuraContainerTemplate")
         container:SetEnabled(false)
         container:Hide()
-        container:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, 0)
+        -- Keep the first row's border inside the frame's clipped top edge.
+        container:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -TOP_INSET)
+        container:SetHeight(parent:GetHeight() + TOP_INSET)
         container:SetFrameLevel(parent:GetFrameLevel() + 1)
         container:SetFlowLayoutAnchorPoint("TOPLEFT")
         container:SetFlowLayoutMaximumLineSize(PER_ROW * SIZE + (PER_ROW - 1) * GAP)

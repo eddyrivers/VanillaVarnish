@@ -139,7 +139,7 @@ buffs(16, 0)
 for _, member in ipairs(members) do
     local row = Mock.Row(member)
     local icons = Mock.Icons(row)
-    check(icons[16]:IsShown() and icons[9].point[5] == -16 and bottom(icons[16]) >= bottom(member),
+    check(icons[16]:IsShown() and icons[9].point[5] == -17 and bottom(icons[16]) >= bottom(member),
         "All sixteen ordinary buffs fit the smaller reservation without overlap")
 end
 check(near(PartyFrame:GetHeight(), 310), "Two ordinary rows need no enlarged-row padding")

@@ -5,6 +5,7 @@ local addon = VV.Party
 local ICON_SIZE, ICON_GAP, BUFFS_PER_ROW, MAX_BUFFS = 14, 2, 8, 16
 local PLAYER_ICON_SIZE, AURA_SCAN_LIMIT = ICON_SIZE + 5, 40
 local ROW_STEP = PLAYER_ICON_SIZE + ICON_GAP
+local TOP_INSET = 1
 local ROW_HEIGHT = PLAYER_ICON_SIZE * 2 + ICON_GAP
 local COMBAT_HEIGHT = ICON_SIZE * 2 + ICON_GAP
 -- Blizzard's DebuffTypeColor values (FrameXML/BuffFrame.lua). Prefer the
@@ -577,7 +578,8 @@ local function updateBuffs(state)
             local size = entry.size
             icon:SetSize(size, size)
             icon:ClearAllPoints()
-            icon:SetPoint("TOPLEFT", state.row, "TOPLEFT", x, index > BUFFS_PER_ROW and -(rowHeights[1] + ICON_GAP) or 0)
+            icon:SetPoint("TOPLEFT", state.row, "TOPLEFT", x,
+                -TOP_INSET - (index > BUFFS_PER_ROW and rowHeights[1] + ICON_GAP or 0))
             x = x + size + ICON_GAP
             if attempt(setAura, icon, unit, aura, indexed and entry.index or nil, entry.instanceID) then
                 styleBuffBorder(icon, entry.own, drinking, pixel)
