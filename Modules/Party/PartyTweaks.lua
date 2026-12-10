@@ -1207,15 +1207,19 @@ local function updateDebuffs(state)
     local icons = {}
     for icon in pool:EnumerateActive() do
         -- Native portrait frames can leave showBuffs/isBuff nil for debuffs.
-        -- A restricted flag is still unknown and must not be interpreted.
-        if not secret(icon.isBuff) and readable(icon.isBuff) ~= true and visible(icon) ~= false then
+        -- In combat, isBuff can become restricted. The native RAID filter is
+        -- still readable on capability-filtered debuffs, so keep styling those
+        -- icons even when their buff flag cannot be inspected.
+        local isBuff = readable(icon.isBuff)
+        local isRaidDebuff = readable(icon.filter) == "RAID"
+        if (isRaidDebuff or (not secret(icon.isBuff) and isBuff ~= true)) and visible(icon) ~= false then
             local id = readable(icon.auraInstanceID)
             local kind = type(id) == "number" and dispellable[id] or nil
             local color = kind and ((DebuffTypeColor and DebuffTypeColor[kind]) or debuffColors[kind])
             -- Native Setup marks capability-filtered debuffs with RAID and
             -- supplies their border color. Use only readable display state;
             -- never call a restricted aura reader from addon code in combat.
-            if not color and readable(icon.filter) == "RAID" and icon.DebuffBorder then
+            if not color and isRaidDebuff and icon.DebuffBorder then
                 local ok, nativeColor = attempt(function()
                     return {icon.DebuffBorder:GetVertexColor()}
                 end)
@@ -1502,3 +1506,4 @@ function addon.HandleSlash(message)
 end
 
 addon.RefreshModule = refresh
+

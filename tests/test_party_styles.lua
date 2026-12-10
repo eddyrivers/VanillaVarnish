@@ -147,10 +147,15 @@ C_UnitAuras.GetUnitAuras = function(unit, filter, ...)
     return auraReader(unit, filter, ...)
 end
 Mock.combat = true
+-- The client restricts this native flag during combat, and its aura refresh
+-- can restore the icon's default size. The readable RAID filter still marks
+-- the debuff for the same dispel styling.
+native[1].isBuff = {secret=true}
+native[1]:SetSize(14, 14)
 member.AuraFrameContainer:Layout()
 Mock.Event("UNIT_AURA", "target") -- Flush only the native layout post-hook.
 assert(native[1].point[3] == "TOPRIGHT" and native[1].width == 28 and pulse:IsPlaying(),
-    "Native combat layout is followed by the separate dispel row without addon aura reads")
+    "Combat retains the dispel size and glow when the native buff flag is restricted")
 native[1]:Hide()
 native[1].auraInstanceID = 500
 native[1].DebuffBorder:SetVertexColor(0, 0.6, 0, 1)
@@ -159,6 +164,7 @@ Mock.Event("UNIT_AURA", "party1")
 assert(native[1].width == 28 and native[1].vvDispelGlow.color[2] == 0.6 and pulse:IsPlaying(),
     "A newly pooled combat dispel uses the native capability filter and color")
 native[1].filter = {secret=true}
+native[1].isBuff = false
 Mock.Event("UNIT_AURA", "party1")
 assert(native[1].width == 14 and not pulse:IsPlaying(), "An unreadable capability cannot trigger a glow")
 native[1].filter = "RAID"
@@ -222,3 +228,4 @@ assert(not row:IsShown() and member:GetHeight() == 95, "Combat switch hides rows
 Mock.combat = false
 Mock.Event("PLAYER_REGEN_ENABLED")
 assert(member:GetHeight() == 53)
+
