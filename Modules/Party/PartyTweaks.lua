@@ -217,7 +217,12 @@ local function createPartyTarget(state)
     frame:SetFrameLevel(member:GetFrameLevel() + 3)
     frame:Hide()
     local bg = frame:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
+    if state.compact then
+        bg:SetAllPoints()
+    else
+        bg:SetPoint("TOPLEFT", frame, "TOPLEFT", 29, 0)
+        bg:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    end
     bg:SetColorTexture(0.10, 0.10, 0.10, 0.95)
     local healthContainer = member.HealthBarContainer
     local health = healthContainer and healthContainer.HealthBar or member.healthBar or member.healthbar or member.HealthBar
@@ -225,7 +230,7 @@ local function createPartyTarget(state)
     frame.health = targetBar(frame, health, 0.15, 0.75, 0.15)
     frame.power = targetBar(frame, power, 0.1, 0.35, 0.9)
     if state.compact then
-        frame.name = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        frame.name = frame.health:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         frame.name:SetJustifyH("CENTER")
         frame.name:SetWordWrap(false)
         frame.name:SetPoint("LEFT", frame.health, "LEFT", 2, 0)
@@ -336,7 +341,17 @@ local function updatePartyTarget(state, layout)
     end
     local _, friendly = attempt(UnitIsFriend, "player", unit)
     friendly = readable(friendly)
-    if friendly == false then frame.health:SetStatusBarColor(0.8, 0.18, 0.15)
+    local classColor
+    if state.compact and friendly == true and feature("classColors") then
+        local playerOK, isPlayer = attempt(UnitIsPlayer, unit)
+        if playerOK and readable(isPlayer) == true then
+            local classOK, _, class = pcall(UnitClass, unit)
+            class = readable(class)
+            if classOK and type(class) == "string" and RAID_CLASS_COLORS then classColor = RAID_CLASS_COLORS[class] end
+        end
+    end
+    if classColor then frame.health:SetStatusBarColor(classColor.r, classColor.g, classColor.b)
+    elseif friendly == false then frame.health:SetStatusBarColor(0.8, 0.18, 0.15)
     elseif friendly == true then frame.health:SetStatusBarColor(0.18, 0.72, 0.18)
     else frame.health:SetStatusBarColor(0.55, 0.55, 0.55) end
     local okPower, _, token = pcall(UnitPowerType, unit)
@@ -345,7 +360,12 @@ local function updatePartyTarget(state, layout)
     if color then frame.power:SetStatusBarColor(color.r, color.g, color.b)
     else frame.power:SetStatusBarColor(0.1, 0.35, 0.9) end
     if frame.portrait then
-        if not attempt(SetPortraitTexture, frame.portrait, unit) then frame:Hide(); return end
+        local guidOK, guid = attempt(UnitGUID, unit)
+        guid = readable(guid)
+        if not guidOK or type(guid) ~= "string" or frame.portraitGUID ~= guid or not frame:IsShown() then
+            if not attempt(SetPortraitTexture, frame.portrait, unit) then frame:Hide(); return end
+            frame.portraitGUID = type(guid) == "string" and guid or nil
+        end
     end
     if frame.name then
         local okName, name = attempt(UnitName, unit)
