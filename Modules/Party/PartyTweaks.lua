@@ -26,6 +26,7 @@ local partyLayouts = setmetatable({}, {__mode="k"})
 local compactLayouts = setmetatable({}, {__mode="k"})
 local assignedRoles, rosterRolesPending = {}, false
 local colorHealth
+local TARGET_GAP, TARGET_WIDTH, TARGET_HEIGHT = 8, 90, 32
 local popupSuppressed, previousPopupSetting
 
 local function feature(key)
@@ -161,6 +162,196 @@ local function memberUnit(member)
     local unit = readable(member.displayedUnit) or readable(member.overrideUnit) or readable(member.unit)
         or readable(member.unitToken)
     if type(unit) == "string" then return unit end
+end
+
+-- These are display-only children, not replacement unit buttons. In
+-- particular, never retarget a secure button when a pooled member changes
+-- its unit during combat. The unit is resolved from the actual member on
+-- every update, rather than from its visual position in the sorted party.
+local function targetUnit(member)
+    local unit = memberUnit(member)
+    if not unit then return end
+    if unit == "player" or unit:match("^party[1-4]$") then return unit .. "target" end
+end
+
+local function portraitCenterY(member)
+    local portrait = member.Portrait or member.portrait
+    if portrait and portrait.GetTop and member.GetTop then
+        local ok, offset = attempt(function()
+            local top, memberTop = readable(portrait:GetTop()), readable(member:GetTop())
+            local height = readable(portrait:GetHeight())
+            if type(top) == "number" and type(memberTop) == "number" and type(height) == "number" then
+                return top - height / 2 - memberTop
+            end
+        end)
+        if ok and type(offset) == "number" then return offset end
+    end
+    return -24.5
+end
+
+local function targetBar(parent, source, r, g, b)
+    local bar = CreateFrame("StatusBar", nil, parent)
+    local texture = "Interface\\TargetingFrame\\UI-StatusBar"
+    if source and source.GetStatusBarTexture then
+        local ok, native = attempt(source.GetStatusBarTexture, source)
+        if ok and native and native.GetTexture then
+            local read, asset = attempt(native.GetTexture, native)
+            asset = readable(asset)
+            if read and (type(asset) == "string" or type(asset) == "number") then texture = asset end
+        end
+    end
+    bar:SetStatusBarTexture(texture)
+    bar:SetStatusBarColor(r, g, b)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    local background = bar:CreateTexture(nil, "BACKGROUND")
+    background:SetAllPoints()
+    background:SetColorTexture(0.08, 0.08, 0.08, 0.95)
+    return bar
+end
+
+local function createPartyTarget(state)
+    local member = state.member
+    local frame = CreateFrame("Frame", nil, member)
+    frame:EnableMouse(false)
+    frame:SetFrameLevel(member:GetFrameLevel() + 3)
+    frame:Hide()
+    local bg = frame:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.10, 0.10, 0.10, 0.95)
+    local healthContainer = member.HealthBarContainer
+    local health = healthContainer and healthContainer.HealthBar or member.healthBar or member.healthbar or member.HealthBar
+    local power = member.ManaBar or member.manabar or member.powerBar or member.PowerBar
+    frame.health = targetBar(frame, health, 0.15, 0.75, 0.15)
+    frame.power = targetBar(frame, power, 0.1, 0.35, 0.9)
+    if state.compact then
+        frame.name = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        frame.name:SetJustifyH("CENTER")
+        frame.name:SetWordWrap(false)
+        frame.name:SetPoint("LEFT", frame.health, "LEFT", 2, 0)
+        frame.name:SetPoint("RIGHT", frame.health, "RIGHT", -2, 0)
+    else
+        frame.portrait = frame:CreateTexture(nil, "ARTWORK")
+        frame.portrait:SetSize(30, 30)
+        frame.portrait:SetPoint("LEFT", 1, 0)
+        if frame.CreateMaskTexture and frame.portrait.AddMaskTexture then
+            local mask = frame:CreateMaskTexture()
+            mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            mask:SetAllPoints(frame.portrait)
+            frame.portrait:AddMaskTexture(mask)
+            frame.portraitMask = mask
+        end
+    end
+    state.targetFrame = frame
+    return frame
+end
+
+local function layoutPartyTarget(state)
+    local frame, member = state.targetFrame, state.member
+    if not frame or InCombatLockdown() then return end
+    local width, height = TARGET_WIDTH, TARGET_HEIGHT
+    local x = state.compact and 2 or 33
+    if state.compact then
+        local w, h = readable(member:GetWidth()), readable(member:GetHeight())
+        if type(w) == "number" then width = math.max(32, w * 0.75) end
+        if type(h) == "number" then height = math.max(12, h * 0.9) end
+    end
+    frame:SetSize(width, height)
+    frame:ClearAllPoints()
+    if state.compact then
+        frame:SetPoint("LEFT", member, "RIGHT", TARGET_GAP, 0)
+    else
+        frame:SetPoint("LEFT", member, "TOPRIGHT", TARGET_GAP, portraitCenterY(member))
+    end
+    local powerHeight = math.max(3, math.floor(height * 0.22))
+    frame.health:ClearAllPoints()
+    frame.health:SetPoint("TOPLEFT", frame, "TOPLEFT", x, -2)
+    frame.health:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, powerHeight + 3)
+    frame.power:ClearAllPoints()
+    frame.power:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", x, 2)
+    frame.power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -2, 2)
+    frame.power:SetHeight(powerHeight)
+end
+
+-- Compact party layouts can flow horizontally as well as vertically.
+-- Do not cover another native unit button when the right-hand slot is
+-- occupied; a vertical party layout leaves the full target column available.
+local function targetSlotClear(state)
+    if not state.compact then return true end
+    local frame = state.targetFrame
+    local left, right = readable(frame:GetLeft()), readable(frame:GetRight())
+    local top, bottom = readable(frame:GetTop()), readable(frame:GetBottom())
+    if type(left) ~= "number" or type(right) ~= "number"
+        or type(top) ~= "number" or type(bottom) ~= "number" then return false end
+    for member, other in pairs(states) do
+        if other ~= state and other.compact and other.active and visible(member) == true then
+            local l, r = readable(member:GetLeft()), readable(member:GetRight())
+            local t, b = readable(member:GetTop()), readable(member:GetBottom())
+            if type(l) == "number" and type(r) == "number" and type(t) == "number" and type(b) == "number"
+                and left < r and right > l and bottom < t and top > b then return false end
+        end
+    end
+    return true
+end
+
+local function updateTargetBar(bar, maximum, current, unit)
+    -- Forward restricted numeric values straight to the native status bar.
+    -- Never compare, divide, or stringify them. If the client rejects the
+    -- operation, hide the target rather than show a stale health value.
+    local okMax, max = attempt(maximum, unit)
+    local okValue, value = attempt(current, unit)
+    if not okMax or not okValue then return false end
+    if not secret(max) and type(max) ~= "number" then return false end
+    if not secret(value) and type(value) ~= "number" then return false end
+    if not secret(max) and max <= 0 then
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(0)
+        return true
+    end
+    local okRange = attempt(bar.SetMinMaxValues, bar, 0, max)
+    local okFill = attempt(bar.SetValue, bar, value)
+    return okRange and okFill
+end
+
+local function updatePartyTarget(state, layout)
+    local frame = state.targetFrame
+    local unit = targetUnit(state.member)
+    if not feature("showTargets") or not state.active or not unit
+        or (state.compact == true) ~= raidStyle() or visible(state.member) ~= true then
+        if frame then frame:Hide() end
+        return
+    end
+    if not frame then
+        if InCombatLockdown() then return end
+        frame = createPartyTarget(state)
+        layout = true
+    end
+    if layout then layoutPartyTarget(state) end
+    local ok, exists = attempt(UnitExists, unit)
+    if not ok or readable(exists) ~= true or not targetSlotClear(state) then frame:Hide(); return end
+    if not updateTargetBar(frame.health, UnitHealthMax, UnitHealth, unit) then frame:Hide(); return end
+    if not updateTargetBar(frame.power, UnitPowerMax, UnitPower, unit) then
+        frame.power:SetMinMaxValues(0, 1)
+        frame.power:SetValue(0)
+    end
+    local _, friendly = attempt(UnitIsFriend, "player", unit)
+    friendly = readable(friendly)
+    if friendly == false then frame.health:SetStatusBarColor(0.8, 0.18, 0.15)
+    elseif friendly == true then frame.health:SetStatusBarColor(0.18, 0.72, 0.18)
+    else frame.health:SetStatusBarColor(0.55, 0.55, 0.55) end
+    local okPower, _, token = pcall(UnitPowerType, unit)
+    token = readable(token)
+    local color = okPower and type(token) == "string" and PowerBarColor and PowerBarColor[token]
+    if color then frame.power:SetStatusBarColor(color.r, color.g, color.b)
+    else frame.power:SetStatusBarColor(0.1, 0.35, 0.9) end
+    if frame.portrait then
+        if not attempt(SetPortraitTexture, frame.portrait, unit) then frame:Hide(); return end
+    end
+    if frame.name then
+        local okName, name = attempt(UnitName, unit)
+        if not okName or not attempt(frame.name.SetText, frame.name, name) then frame.name:SetText("") end
+    end
+    frame:Show()
 end
 
 -- Fade textures and aura children, never the secure unit button or its bars.
@@ -1234,20 +1425,10 @@ local function updateDebuffs(state)
     end
     table.sort(icons, function(a, b) return a.order < b.order end)
     state.debuffStyles = state.debuffStyles or {}
-    -- Member height includes our buff rows, so its center moves as buffs grow.
-    -- Use the portrait's center instead, and place the row beyond the bars.
-    local portrait = member.Portrait or member.portrait
-    local centerY = -24.5 -- Native 37px portrait, 6px below the member's top.
-    if portrait and portrait.GetTop and member.GetTop then
-        local ok, offset = attempt(function()
-            local top, memberTop = readable(portrait:GetTop()), readable(member:GetTop())
-            local height = readable(portrait:GetHeight())
-            if type(top) == "number" and type(memberTop) == "number" and type(height) == "number" then
-                return top - height / 2 - memberTop
-            end
-        end)
-        if ok and type(offset) == "number" then centerY = offset end
-    end
+    -- Reserve the target slot even while the member has no target so that
+    -- dispellable icons do not jump as the member changes targets.
+    local centerY = portraitCenterY(member)
+    local targetInset = feature("showTargets") and (TARGET_WIDTH + TARGET_GAP) or 0
     local previous
     for _, entry in ipairs(icons) do
         local icon, color = entry.icon, entry.color
@@ -1288,7 +1469,7 @@ local function updateDebuffs(state)
             icon:SetSize(original.width * (color and 2 or 1), original.height * (color and 2 or 1))
             icon:ClearAllPoints()
             if previous then icon:SetPoint("LEFT", previous, "RIGHT", 8, 0)
-            else icon:SetPoint("LEFT", member, "TOPRIGHT", 8, centerY) end
+            else icon:SetPoint("LEFT", member, "TOPRIGHT", 8 + targetInset, centerY) end
             if icon.DebuffBorder then
                 if color then icon.DebuffBorder:SetVertexColor(color.r, color.g, color.b, 1)
                 elseif original.color then icon.DebuffBorder:SetVertexColor(unpack(original.color)) end
@@ -1364,6 +1545,7 @@ local function refresh()
         arrangeParty(_G.PartyFrame, false)
     end
     arrangeCompactParty()
+    for _, state in pairs(states) do updatePartyTarget(state, true) end
 end
 
 queueRefresh = function()
@@ -1392,7 +1574,7 @@ end
 
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED", "UNIT_AURA", "UNIT_CONNECTION", "UNIT_PET", "CVAR_UPDATE", "EDIT_MODE_LAYOUTS_UPDATED",
-    "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM" }) do
+    "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM", "UNIT_TARGET" }) do
     driver:RegisterEvent(event)
 end
 driver:SetScript("OnEvent", function(_, event, unit)
@@ -1402,6 +1584,14 @@ driver:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         for _, state in pairs(states) do if state.row then updateBuffs(state) end end
         queueRefresh()
+    elseif event == "UNIT_TARGET" then
+        if feature("showTargets") then
+            for _, state in pairs(states) do
+                if state.active and (secret(unit) or memberUnit(state.member) == unit) then
+                    updatePartyTarget(state, false)
+                end
+            end
+        end
     elseif event == "UNIT_AURA" then
         if not feature("buffs") or partyIsDragging(_G.PartyFrame) then return end
         if secret(unit) then
@@ -1438,6 +1628,7 @@ driver:SetScript("OnUpdate", function(_, delta)
             if state.active then
                 if visible(state.member) ~= false then colorHealth(state) end
                 updateRange(state)
+                updatePartyTarget(state, false)
             end
         end
     end
@@ -1480,7 +1671,7 @@ function addon.SetOption(key, value)
     elseif key == "spacing" then
         if type(value) ~= "number" or value ~= value or value < 0 or value > 40 then return false end
         value = math.floor(value + 0.5)
-    elseif (key ~= "buffs" and key ~= "classColors" and key ~= "rangeFade" and key ~= "growUp") or type(value) ~= "boolean" then return false end
+    elseif (key ~= "buffs" and key ~= "classColors" and key ~= "rangeFade" and key ~= "growUp" and key ~= "showTargets") or type(value) ~= "boolean" then return false end
     VV.db.party[key] = value
     refresh()
     if VV.RefreshOptions then VV.RefreshOptions() end
@@ -1490,17 +1681,18 @@ end
 function addon.HandleSlash(message)
     local key, mode = (message or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if key == "options" or key == "settings" then VV.OpenOptions("party"); return end
-    key = ({buffs = "buffs", colors = "classColors", classcolors = "classColors", range = "rangeFade"})[key] or key
+    key = ({buffs = "buffs", colors = "classColors", classcolors = "classColors", range = "rangeFade", targets = "showTargets"})[key] or key
     if key == "spacing" then addon.SetOption("spacing", tonumber(mode))
     elseif key == "grow" and (mode == "up" or mode == "down") then addon.SetOption("growUp", mode == "up")
     elseif key == "roles" then addon.SetOption("rolePin", mode) end
-    if (key == "buffs" or key == "classColors" or key == "rangeFade") and (mode == "on" or mode == "off" or mode == "toggle") then
+    if (key == "buffs" or key == "classColors" or key == "rangeFade" or key == "showTargets") and (mode == "on" or mode == "off" or mode == "toggle") then
         addon.SetOption(key, mode == "on" or mode == "toggle" and not VV.db.party[key])
     end
     if key == "help" then
         VV.Print("/vv party range on | off | toggle fades portraits and buffs using the friendly spell and range opacity.")
         VV.Print("/vv party spacing <0-40>; /vv party grow up | down adjusts portrait-style member layout.")
         VV.Print("/vv party roles off | top | bottom pins tanks before healers at the chosen edge.")
+        VV.Print("/vv party targets on | off | toggle shows party members' current targets.")
     end
     Status()
 end
