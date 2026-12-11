@@ -92,6 +92,7 @@ local presets = {
             ["rangeFade"] = true,
             ["spacing"] = 4,
             ["growUp"] = false,
+            ["showTargets"] = false,
             ["rolePin"] = "off",
         },
         ["questTracker"] = {
