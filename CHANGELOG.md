@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.18
+
+- Show party member levels adds a circular level badge to portrait-style party frames, just like the player frame.
+
 ## 1.0.36.17
 
 - bugfix: Party buffs no longer cover debuffs. Debuffs now sit to the right of each party frame, lined up with the portrait.

@@ -49,6 +49,7 @@ function Widget:HookScript(name, fn)
     end
 end
 function Widget:SetTexture(value) self.textureValue = value end
+function Widget:SetAtlas(atlas, useAtlasSize) self.atlas, self.useAtlasSize = atlas, useAtlasSize end
 function Widget:SetBlendMode(value) self.blendMode = value end
 function Widget:CreateAnimationGroup()
     local group = {}

@@ -163,6 +163,61 @@ local function memberUnit(member)
     if type(unit) == "string" then return unit end
 end
 
+local function createLevelBadge(member, portrait)
+    local badge = CreateFrame("Frame", nil, member)
+    badge:SetFrameLevel(member:GetFrameLevel() + 3)
+    badge:SetSize(21, 21)
+    badge:SetPoint("CENTER", portrait, "BOTTOMLEFT", 5, 5)
+
+    local background = badge:CreateTexture(nil, "ARTWORK")
+    background:SetAllPoints()
+    local content = _G.PlayerLevelText and _G.PlayerLevelText:GetParent()
+    local circle = content and content.LevelBackgroundCircle
+    local atlas = circle and circle:GetAtlas()
+    if atlas then
+        background:SetAtlas(atlas)
+    elseif circle and circle:GetTexture() then
+        background:SetTexture(circle:GetTexture())
+        background:SetTexCoord(circle:GetTexCoord())
+    else
+        background:SetAtlas("CircleMask")
+        background:SetVertexColor(0.69, 0.53, 0.33)
+        local center = badge:CreateTexture(nil, "ARTWORK", nil, 1)
+        center:SetAtlas("CircleMask")
+        center:SetVertexColor(0.13, 0.10, 0.08)
+        center:SetPoint("TOPLEFT", 1.5, -1.5)
+        center:SetPoint("BOTTOMRIGHT", -1.5, 1.5)
+    end
+
+    badge.text = badge:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    badge.text:SetPoint("CENTER")
+    return badge
+end
+
+local function updateLevelBadge(state, portraitStyle)
+    local badge, member = state.levelBadge, state.member
+    local portrait = member.Portrait or member.portrait
+    local level
+    if portraitStyle and state.active and portrait and visible(member) then
+        local unit = readable(member.unit) or memberUnit(member)
+        if type(unit) == "string" then
+            local ok, value = attempt(UnitLevel, unit)
+            if ok then level = readable(value) end
+        end
+    end
+    if type(level) ~= "number" or level <= 0 then
+        if badge then badge:Hide() end
+        return
+    end
+    if not badge then
+        if InCombatLockdown() then return end
+        badge = createLevelBadge(member, portrait)
+        state.levelBadge = badge
+    end
+    badge.text:SetText(level)
+    badge:Show()
+end
+
 -- Fade textures and aura children, never the secure unit button or its bars.
 -- Remember native alpha writes (including the low-health portrait pulse) so
 -- disabling range fading restores the current native appearance.
@@ -219,6 +274,7 @@ local function updateRange(state)
         if widget then widgets[widget] = true; applyFade(widget, opacity) end
     end
     fade(state.member.Portrait or state.member.portrait)
+    fade(state.levelBadge)
     fade(state.row)
     local pool = state.member.AuraFramePool
     if pool and pool.EnumerateActive then
@@ -1327,6 +1383,7 @@ local function refresh()
     if partyIsDragging(_G.PartyFrame) then return end
     pruneAssignedRoles()
     local layoutChanged = false
+    local portraitStyle = feature("showLevels") and not raidStyle()
     for _, state in pairs(states) do state.active = false end
     visitMembers(function(member, compact)
         local state = states[member]
@@ -1345,11 +1402,13 @@ local function refresh()
                 if layoutRow(state) then layoutChanged = true end
                 updateDebuffs(state)
             end
+            if not compact then updateLevelBadge(state, portraitStyle) end
             updateRange(state)
         end
     end)
     for _, state in pairs(states) do
         if not state.active then
+            if state.levelBadge then state.levelBadge:Hide() end
             if state.row then clearRow(state) end
             if restoreHeight(state) then layoutChanged = true end
             restoreColor(state)
@@ -1391,13 +1450,14 @@ if EventRegistry and EventRegistry.RegisterCallback then
 end
 
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED",
-    "PLAYER_REGEN_ENABLED", "UNIT_AURA", "UNIT_CONNECTION", "UNIT_PET", "CVAR_UPDATE", "EDIT_MODE_LAYOUTS_UPDATED",
+    "PLAYER_REGEN_ENABLED", "UNIT_AURA", "UNIT_CONNECTION", "UNIT_LEVEL", "UNIT_PET", "CVAR_UPDATE", "EDIT_MODE_LAYOUTS_UPDATED",
     "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM" }) do
     driver:RegisterEvent(event)
 end
 driver:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_LOGIN" then ready = true end
     if not ready then return end
+    if event == "UNIT_LEVEL" and not feature("showLevels") then return end
     if event == "GROUP_ROSTER_UPDATE" then rosterRolesPending = true end
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         for _, state in pairs(states) do if state.row then updateBuffs(state) end end
@@ -1480,7 +1540,7 @@ function addon.SetOption(key, value)
     elseif key == "spacing" then
         if type(value) ~= "number" or value ~= value or value < 0 or value > 40 then return false end
         value = math.floor(value + 0.5)
-    elseif (key ~= "buffs" and key ~= "classColors" and key ~= "rangeFade" and key ~= "growUp") or type(value) ~= "boolean" then return false end
+    elseif (key ~= "buffs" and key ~= "classColors" and key ~= "rangeFade" and key ~= "growUp" and key ~= "showLevels") or type(value) ~= "boolean" then return false end
     VV.db.party[key] = value
     refresh()
     if VV.RefreshOptions then VV.RefreshOptions() end

@@ -79,6 +79,7 @@ function VV.InitDB()
     for _, key in ipairs({ "buffs", "classColors", "rangeFade" }) do
         if type(db.party[key]) ~= "boolean" then db.party[key] = true end
     end
+    if type(db.party.showLevels) ~= "boolean" then db.party.showLevels = false end
     if type(db.party.growUp) ~= "boolean" then db.party.growUp = false end
     if db.party.rolePin ~= "top" and db.party.rolePin ~= "bottom" then db.party.rolePin = "off" end
     local spacing = db.party.spacing
