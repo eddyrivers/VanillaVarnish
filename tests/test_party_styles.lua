@@ -1,5 +1,15 @@
 local vv = VV_TEST_NS
 local member = Mock.Member("party1")
+local function border(snap, bias)
+    return {
+        snap=snap, bias=bias,
+        IsSnappingToPixelGrid=function(self) return self.snap end,
+        GetTexelSnappingBias=function(self) return self.bias end,
+        SetSnapToPixelGrid=function(self, value) self.snap = value end,
+        SetTexelSnappingBias=function(self, value) self.bias = value end,
+    }
+end
+member.Texture, member.Flash = border(true, 0.5), border(true, 0.25)
 PartyMemberBuffTooltip = CreateFrame("Frame")
 HIDE_PARTY_MEMBER_BUFF_TOOLTIP = false
 local buffs = {}
@@ -7,6 +17,8 @@ for index = 1, 12 do buffs[index] = {icon=index, auraInstanceID=index, sourceUni
 buffs[3].sourceUnit, buffs[10].sourceUnit = "player", "player"
 Mock.auras.party1 = buffs
 Mock.Event("PLAYER_LOGIN")
+assert(not member.Texture.snap and member.Texture.bias == 0 and not member.Flash.snap and member.Flash.bias == 0,
+    "The party border and its combat flash use the player frame's texture sampling")
 local row = assert(Mock.Row(member))
 local icons = Mock.Icons(row)
 assert(HIDE_PARTY_MEMBER_BUFF_TOOLTIP and not PartyMemberBuffTooltip:IsShown(), "The native portrait-hover buff popup is suppressed")
@@ -69,6 +81,8 @@ assert(HIDE_PARTY_MEMBER_BUFF_TOOLTIP == false, "Disabling extra buffs restores 
 HIDE_PARTY_MEMBER_BUFF_TOOLTIP = true
 vv.Party.SetOption("buffs", true)
 vv.SetModuleEnabled("party", false)
+assert(member.Texture.snap and member.Texture.bias == 0.5 and member.Flash.snap and member.Flash.bias == 0.25,
+    "Disabling the party module restores native border sampling")
 assert(HIDE_PARTY_MEMBER_BUFF_TOOLTIP == true, "Disabling the module preserves an already suppressed native popup")
 vv.SetModuleEnabled("party", true)
 

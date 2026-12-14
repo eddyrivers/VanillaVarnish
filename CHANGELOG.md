@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.19
+
+- bugfix: Portrait-style party borders use the same smoothing as the player frame, reducing jagged edges at fractional UI scales.
+
 ## 1.0.36.18
 
 - Show party member levels adds a circular level badge to portrait-style party frames, just like the player frame.

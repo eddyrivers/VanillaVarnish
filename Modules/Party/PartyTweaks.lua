@@ -163,6 +163,31 @@ local function memberUnit(member)
     if type(unit) == "string" then return unit end
 end
 
+-- Match the player frame's texture sampling so the stock border can blend
+-- between texels when Edit Mode or UI scale puts it between screen pixels.
+local borderSampling = setmetatable({}, {__mode="k"})
+local borderTextures = {"Texture", "Flash"}
+local function updateBorderSampling(member, enabled)
+    if InCombatLockdown() then return end
+    for _, key in ipairs(borderTextures) do
+        local texture = member[key]
+        local original = texture and borderSampling[texture]
+        if enabled and texture and texture.IsSnappingToPixelGrid and texture.GetTexelSnappingBias
+            and texture.SetSnapToPixelGrid and texture.SetTexelSnappingBias then
+            local snap, bias = texture:IsSnappingToPixelGrid(), texture:GetTexelSnappingBias()
+            if snap or bias ~= 0 then
+                borderSampling[texture] = original or {snap=snap, bias=bias}
+                texture:SetTexelSnappingBias(0)
+                texture:SetSnapToPixelGrid(false)
+            end
+        elseif original then
+            texture:SetTexelSnappingBias(original.bias)
+            texture:SetSnapToPixelGrid(original.snap)
+            borderSampling[texture] = nil
+        end
+    end
+end
+
 local function createLevelBadge(member, portrait)
     local badge = CreateFrame("Frame", nil, member)
     badge:SetFrameLevel(member:GetFrameLevel() + 3)
@@ -1383,7 +1408,9 @@ local function refresh()
     if partyIsDragging(_G.PartyFrame) then return end
     pruneAssignedRoles()
     local layoutChanged = false
-    local portraitStyle = feature("showLevels") and not raidStyle()
+    local portraitStyle = not raidStyle()
+    local smoothBorders = portraitStyle and VV.IsModuleEnabled("party")
+    local showLevels = portraitStyle and feature("showLevels")
     for _, state in pairs(states) do state.active = false end
     visitMembers(function(member, compact)
         local state = states[member]
@@ -1401,13 +1428,15 @@ local function refresh()
                 updateBuffs(state)
                 if layoutRow(state) then layoutChanged = true end
                 updateDebuffs(state)
+                updateBorderSampling(member, smoothBorders)
+                updateLevelBadge(state, showLevels)
             end
-            if not compact then updateLevelBadge(state, portraitStyle) end
             updateRange(state)
         end
     end)
     for _, state in pairs(states) do
         if not state.active then
+            if state.row then updateBorderSampling(state.member, false) end
             if state.levelBadge then state.levelBadge:Hide() end
             if state.row then clearRow(state) end
             if restoreHeight(state) then layoutChanged = true end
