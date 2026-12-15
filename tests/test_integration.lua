@@ -148,6 +148,12 @@ assert(vv.db.party.buffs and not vv.db.party.classColors)
 local growUp = vv.optionControls["party.growUp"].button
 growUp:SetChecked(true); growUp.scripts.OnClick(growUp)
 assert(vv.db.party.growUp)
+local showTargets = vv.optionControls["party.showTargets"].button
+assert(not showTargets:GetChecked() and not vv.db.party.showTargets)
+showTargets:SetChecked(true); showTargets.scripts.OnClick(showTargets)
+assert(vv.db.party.showTargets)
+SlashCmdList.VANILLAVARNISH("party targets off")
+assert(not showTargets:GetChecked() and not vv.db.party.showTargets)
 local spacing = vv.optionControls["party.spacing"].box
 spacing:SetText("8"); spacing.scripts.OnEnterPressed(spacing)
 assert(vv.db.party.spacing == 8)

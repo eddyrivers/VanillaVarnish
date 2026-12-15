@@ -26,6 +26,10 @@ local partyLayouts = setmetatable({}, {__mode="k"})
 local compactLayouts = setmetatable({}, {__mode="k"})
 local assignedRoles, rosterRolesPending = {}, false
 local colorHealth
+local TARGET_GAP, TARGET_ART_SCALE = 8, 0.75
+local TARGET_ART_WIDTH, TARGET_ART_HEIGHT = 120, 49
+local TARGET_WIDTH = TARGET_ART_WIDTH * TARGET_ART_SCALE
+local TARGET_DEBUFF_GAP = 16
 local popupSuppressed, previousPopupSetting
 
 local function feature(key)
@@ -241,6 +245,354 @@ local function updateLevelBadge(state, portraitStyle)
     end
     badge.text:SetText(level)
     badge:Show()
+end
+
+-- Read the native member's unit on each refresh so pooled and sorted frames
+-- follow the roster. The artwork can update independently of protected clicks.
+local function targetUnit(member)
+    local unit = memberUnit(member)
+    if not unit then return end
+    if unit == "player" or unit:match("^party[1-4]$") then return unit .. "target" end
+end
+
+local function portraitCenterY(member)
+    local portrait = member.Portrait or member.portrait
+    if portrait and portrait.GetTop and member.GetTop then
+        local ok, offset = attempt(function()
+            local top, memberTop = readable(portrait:GetTop()), readable(member:GetTop())
+            local height = readable(portrait:GetHeight())
+            if type(top) == "number" and type(memberTop) == "number" and type(height) == "number" then
+                return top - height / 2 - memberTop
+            end
+        end)
+        if ok and type(offset) == "number" then return offset end
+    end
+    return -24.5
+end
+
+local function targetBar(parent, atlas)
+    local bar = CreateFrame("StatusBar", nil, parent)
+    local fill = bar:CreateTexture(nil, "BORDER")
+    fill:SetAtlas(atlas)
+    bar:SetStatusBarTexture(fill)
+    bar:EnableMouse(false)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    return bar
+end
+
+local function targetMask(parent, texture, atlas)
+    local mask = parent:CreateMaskTexture()
+    mask:SetAtlas(atlas, true)
+    texture:AddMaskTexture(mask)
+    return mask
+end
+
+local function createTargetLabels(frame, parent, left, right, y, nameFont)
+    frame.targetLevel = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    frame.targetLevel:SetSize(17, 12)
+    frame.targetLevel:SetJustifyH("RIGHT")
+    frame.targetLevel:SetPoint("RIGHT", parent, "RIGHT", -right, y)
+
+    frame.name = parent:CreateFontString(nil, "OVERLAY", nameFont)
+    frame.name:SetJustifyH("LEFT")
+    frame.name:SetWordWrap(false)
+    frame.name:SetPoint("LEFT", parent, "LEFT", left, y)
+    frame.name:SetPoint("RIGHT", frame.targetLevel, "LEFT", -2, 0)
+end
+
+local function createPortraitTarget(frame)
+    -- The native TargetofTargetFrameTemplate calls into the TargetFrame
+    -- controller. Use its artwork and dimensions on our own display regions.
+    local art = CreateFrame("Frame", nil, frame)
+    art:SetSize(TARGET_ART_WIDTH, TARGET_ART_HEIGHT)
+    art:SetScale(TARGET_ART_SCALE)
+    art:SetPoint("CENTER", frame)
+    art:EnableMouse(false)
+
+    frame.portrait = art:CreateTexture(nil, "BACKGROUND", nil, 1)
+    frame.portrait:SetSize(37, 37)
+    frame.portrait:SetPoint("TOPLEFT", 5, -5)
+    targetMask(art, frame.portrait, "CircleMask"):SetAllPoints(frame.portrait)
+
+    frame.chrome = art:CreateTexture(nil, "BACKGROUND", nil, 2)
+    frame.chrome:SetAtlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn", true)
+    frame.chrome:SetPoint("CENTER")
+
+    -- Measure both fills from the target-of-target atlas's openings. The
+    -- full-size party frame masks crop the fills at this smaller size.
+    frame.health = targetBar(art, "RaidFrame-Hp-Fill")
+    frame.health:SetSize(71, 9)
+    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", 45, -21)
+    frame.power = targetBar(art, "UI-HUD-UnitFrame-TargetofTarget-PortraitOn-Bar-Mana")
+    frame.power:SetSize(71, 6)
+    frame.power:SetPoint("TOPLEFT", art, "TOPLEFT", 45, -33)
+
+    createTargetLabels(frame, art, 45, 4, 11.5, "GameFontNormalSmall")
+end
+
+local function createCompactTarget(frame)
+    frame.background = frame:CreateTexture(nil, "BACKGROUND")
+    frame.background:SetAtlas("raidframe-hp-bg-white")
+    frame.background:SetVertexColor(0.18, 0.18, 0.18)
+    frame.background:SetAllPoints()
+
+    frame.health = targetBar(frame, "RaidFrame-Hp-Fill")
+    frame.power = targetBar(frame, "_RaidFrame-Resource-Fill")
+    local powerBackground = frame.power:CreateTexture(nil, "BACKGROUND")
+    powerBackground:SetAtlas("_RaidFrame-Resource-Background")
+    powerBackground:SetAllPoints()
+
+    createTargetLabels(frame, frame.health, 2, 2, 0, "GameFontHighlightSmall")
+end
+
+local function createPartyTarget(state)
+    local member = state.member
+    local frame = CreateFrame("Frame", nil, member)
+    frame:EnableMouse(false)
+    frame:SetFrameLevel(member:GetFrameLevel() + 3)
+    frame:Hide()
+    if state.compact then createCompactTarget(frame)
+    else createPortraitTarget(frame) end
+    frame.health:SetStatusBarColor(0.17, 0.77, 0.18)
+    state.targetFrame = frame
+    return frame
+end
+
+local function screenBounds(frame)
+    local left, bottom, width, height = frame:GetRect()
+    left, bottom, width, height = readable(left), readable(bottom), readable(width), readable(height)
+    local scale = readable(frame:GetEffectiveScale())
+    if type(left) == "number" and type(bottom) == "number" and type(width) == "number"
+        and type(height) == "number" and type(scale) == "number" and scale > 0 then
+        return left * scale, bottom * scale, (left + width) * scale, (bottom + height) * scale
+    end
+end
+
+local function prepareTargetClick(state, unit, layout)
+    if InCombatLockdown() or not RegisterUnitWatch or not UnregisterUnitWatch then return end
+    local button, frame, member = state.targetClick, state.targetFrame, state.member
+    if not button then
+        -- Use the already protected native unit button for positioning and
+        -- inherited visibility. Never anchor to the unprotected artwork.
+        if not member.IsProtected or not select(2, member:IsProtected()) then return end
+        button = CreateFrame("Button", nil, member, "SecureUnitButtonTemplate")
+        button:SetFrameLevel(math.max(0, member:GetFrameLevel() - 2))
+        button:Hide()
+        button:EnableMouse(true)
+        button:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+        button:SetAttribute("*type1", "target")
+
+        -- Mouse flags on secure buttons are also protected in combat. This
+        -- child absorbs input if a reflow or roster change invalidates the row.
+        local cover = CreateFrame("Frame", nil, button)
+        cover:SetAllPoints(button)
+        cover:SetFrameLevel(button:GetFrameLevel() + 1)
+        cover:EnableMouse(true)
+        cover:Hide()
+        state.targetCover = cover
+        state.targetClick = button
+        layout = true
+    end
+    if state.clickUnit ~= unit then
+        button:SetAttribute("unit", unit)
+        state.clickUnit = unit
+    end
+    if layout then
+        button:ClearAllPoints()
+        button:SetPoint(frame:GetPoint())
+        button:SetSize(frame:GetWidth(), frame:GetHeight())
+    end
+end
+
+local function updateTargetMouse(state, unit, displayReady)
+    local button = state.targetClick
+    if not button then return end
+    local manager = _G.EditModeManagerFrame
+    local editing = manager and manager.IsEditModeActive and manager:IsEditModeActive()
+    local armed = unit ~= nil and state.clickUnit == unit and not editing
+    if state.targetWatch ~= armed and not InCombatLockdown() then
+        if armed then
+            RegisterUnitWatch(button)
+        else
+            UnregisterUnitWatch(button)
+            button:Hide()
+        end
+        state.targetWatch = armed
+    end
+    if armed and displayReady then state.targetCover:Hide()
+    else state.targetCover:Show() end
+end
+
+local function compactTargetClear(state)
+    local left, bottom, right, top = screenBounds(state.targetFrame)
+    if not left then return false end
+    local function overlaps(frame)
+        if visible(frame) ~= true then return false end
+        local l, b, r, t = screenBounds(frame)
+        return l and left < r and right > l and bottom < t and top > b
+    end
+    for member, other in pairs(states) do
+        if other ~= state and other.compact and other.active and overlaps(member) then return false end
+    end
+    local party = _G.CompactPartyFrame
+    for _, pet in ipairs(party and party.petUnitFrames or {}) do
+        if overlaps(pet) then return false end
+    end
+    return true
+end
+
+local function layoutPartyTarget(state)
+    local frame, member = state.targetFrame, state.member
+    if not frame or InCombatLockdown() then return end
+    frame:ClearAllPoints()
+    if not state.compact then
+        frame:SetSize(TARGET_WIDTH, TARGET_ART_HEIGHT * TARGET_ART_SCALE)
+        frame:SetPoint("LEFT", member, "TOPRIGHT", TARGET_GAP, portraitCenterY(member))
+        return
+    end
+
+    local w, h = readable(member:GetWidth()), readable(member:GetHeight())
+    local width = type(w) == "number" and math.max(32, w * 0.75) or TARGET_WIDTH
+    local height = type(h) == "number" and math.max(12, h * 0.9) or 32
+    frame:SetSize(width, height)
+    frame:SetPoint("LEFT", member, "RIGHT", TARGET_GAP, 0)
+    if not compactTargetClear(state) then
+        -- Keep the target beside its owner without moving a native unit button.
+        frame:ClearAllPoints()
+        frame:SetPoint("TOP", member, "BOTTOM", 0, -TARGET_GAP)
+    end
+
+    local powerHeight = math.max(3, math.floor(height * 0.22))
+    frame.health:ClearAllPoints()
+    frame.health:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+    frame.health:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, powerHeight + 2)
+    frame.power:ClearAllPoints()
+    frame.power:SetPoint("TOPLEFT", frame.health, "BOTTOMLEFT", 0, -1)
+    frame.power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
+end
+
+local function updateTargetBar(bar, maximum, current, unit)
+    -- Forward restricted numeric values straight to the native status bar.
+    -- Never compare, divide, or stringify them. If the client rejects the
+    -- operation, hide the target rather than show a stale health value.
+    local okMax, max = attempt(maximum, unit)
+    local okValue, value = attempt(current, unit)
+    if not okMax or not okValue then return false end
+    if not secret(max) and type(max) ~= "number" then return false end
+    if not secret(value) and type(value) ~= "number" then return false end
+    if not secret(max) and max <= 0 then
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(0)
+        return true
+    end
+    local okRange = attempt(bar.SetMinMaxValues, bar, 0, max)
+    local okFill = attempt(bar.SetValue, bar, value)
+    return okRange and okFill
+end
+
+local function updateTargetLevel(label, unit)
+    local ok, level = attempt(UnitLevel, unit)
+    level = readable(level)
+    if not ok or type(level) ~= "number" or level == 0 then
+        label:SetText("")
+        return
+    end
+    if level < 0 then
+        label:SetText("??")
+        label:SetTextColor(1, 0.1, 0.1)
+        return
+    end
+    local color
+    if C_PlayerInfo and C_PlayerInfo.GetContentDifficultyCreatureForPlayer and GetDifficultyColor then
+        local read, difficulty = attempt(C_PlayerInfo.GetContentDifficultyCreatureForPlayer, unit)
+        difficulty = readable(difficulty)
+        if read and type(difficulty) == "number" then
+            local _, nativeColor = attempt(GetDifficultyColor, difficulty)
+            color = readable(nativeColor)
+        end
+    end
+    if not color and GetQuestDifficultyColor then
+        local _, nativeColor = attempt(GetQuestDifficultyColor, level)
+        color = readable(nativeColor)
+    end
+    label:SetText(level)
+    if type(color) == "table" then label:SetTextColor(color.r, color.g, color.b)
+    else label:SetTextColor(1, 0.82, 0) end
+end
+
+local function hidePartyTarget(state, unit)
+    updateTargetMouse(state, unit, false)
+    if state.targetFrame then state.targetFrame:Hide() end
+end
+
+local function updatePartyTarget(state, layout)
+    local frame = state.targetFrame
+    if not feature("showTargets") or not state.active or (state.compact == true) ~= raidStyle()
+        or visible(state.member) ~= true then
+        hidePartyTarget(state)
+        return
+    end
+    local unit = targetUnit(state.member)
+    if not unit then
+        hidePartyTarget(state)
+        return
+    end
+    if not frame then
+        if InCombatLockdown() then return end
+        frame = createPartyTarget(state)
+        layout = true
+    end
+    if layout then layoutPartyTarget(state) end
+    prepareTargetClick(state, unit, layout)
+    local ok, exists = attempt(UnitExists, unit)
+    local restrictedExistence = secret(exists)
+    if not ok or (not restrictedExistence and exists ~= true) or (state.compact and not compactTargetClear(state)) then
+        hidePartyTarget(state, unit)
+        return
+    end
+    if restrictedExistence then
+        -- The client applies restricted existence to both the alpha and the
+        -- secure unit watcher's visibility.
+        if not frame.SetAlphaFromBoolean or not attempt(frame.SetAlphaFromBoolean, frame, exists, 1, 0) then
+            hidePartyTarget(state, unit)
+            return
+        end
+        frame.restrictedExistence = true
+    elseif frame.restrictedExistence then
+        frame:SetAlpha(1)
+        frame.restrictedExistence = nil
+    end
+    if not updateTargetBar(frame.health, UnitHealthMax, UnitHealth, unit) then
+        hidePartyTarget(state, unit)
+        return
+    end
+    if not updateTargetBar(frame.power, UnitPowerMax, UnitPower, unit) then
+        frame.power:SetMinMaxValues(0, 1)
+        frame.power:SetValue(0)
+    end
+    local okPower, _, token = pcall(UnitPowerType, unit)
+    token = readable(token)
+    local color = okPower and type(token) == "string" and PowerBarColor and PowerBarColor[token]
+    if color then frame.power:SetStatusBarColor(color.r, color.g, color.b)
+    else frame.power:SetStatusBarColor(0.1, 0.35, 0.9) end
+    if frame.portrait then
+        local guidOK, guid = attempt(UnitGUID, unit)
+        guid = readable(guid)
+        if not guidOK or type(guid) ~= "string" or frame.portraitGUID ~= guid or not frame:IsShown() then
+            if attempt(SetPortraitTexture, frame.portrait, unit) then
+                frame.portraitGUID = type(guid) == "string" and guid or nil
+            else
+                frame.portrait:SetTexture("Interface\\\\Icons\\\\INV_Misc_QuestionMark")
+                frame.portraitGUID = nil
+            end
+        end
+    end
+    local okName, name = attempt(UnitName, unit)
+    if not okName or not attempt(frame.name.SetText, frame.name, name) then frame.name:SetText("") end
+    updateTargetLevel(frame.targetLevel, unit)
+    frame:Show()
+    updateTargetMouse(state, unit, true)
 end
 
 -- Fade textures and aura children, never the secure unit button or its bars.
@@ -1315,20 +1667,10 @@ local function updateDebuffs(state)
     end
     table.sort(icons, function(a, b) return a.order < b.order end)
     state.debuffStyles = state.debuffStyles or {}
-    -- Member height includes our buff rows, so its center moves as buffs grow.
-    -- Use the portrait's center instead, and place the row beyond the bars.
-    local portrait = member.Portrait or member.portrait
-    local centerY = -24.5 -- Native 37px portrait, 6px below the member's top.
-    if portrait and portrait.GetTop and member.GetTop then
-        local ok, offset = attempt(function()
-            local top, memberTop = readable(portrait:GetTop()), readable(member:GetTop())
-            local height = readable(portrait:GetHeight())
-            if type(top) == "number" and type(memberTop) == "number" and type(height) == "number" then
-                return top - height / 2 - memberTop
-            end
-        end)
-        if ok and type(offset) == "number" then centerY = offset end
-    end
+    -- Reserve the target slot even while the member has no target so that
+    -- dispellable icons do not jump as the member changes targets.
+    local centerY = portraitCenterY(member)
+    local targetInset = feature("showTargets") and (TARGET_WIDTH + TARGET_DEBUFF_GAP) or 0
     local previous
     for _, entry in ipairs(icons) do
         local icon, color = entry.icon, entry.color
@@ -1369,7 +1711,7 @@ local function updateDebuffs(state)
             icon:SetSize(original.width * (color and 2 or 1), original.height * (color and 2 or 1))
             icon:ClearAllPoints()
             if previous then icon:SetPoint("LEFT", previous, "RIGHT", 8, 0)
-            else icon:SetPoint("LEFT", member, "TOPRIGHT", 8, centerY) end
+            else icon:SetPoint("LEFT", member, "TOPRIGHT", 8 + targetInset, centerY) end
             if icon.DebuffBorder then
                 if color then icon.DebuffBorder:SetVertexColor(color.r, color.g, color.b, 1)
                 elseif original.color then icon.DebuffBorder:SetVertexColor(unpack(original.color)) end
@@ -1452,6 +1794,7 @@ local function refresh()
         arrangeParty(_G.PartyFrame, false)
     end
     arrangeCompactParty()
+    for _, state in pairs(states) do updatePartyTarget(state, true) end
 end
 
 queueRefresh = function()
@@ -1480,7 +1823,7 @@ end
 
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED", "UNIT_AURA", "UNIT_CONNECTION", "UNIT_LEVEL", "UNIT_PET", "CVAR_UPDATE", "EDIT_MODE_LAYOUTS_UPDATED",
-    "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM" }) do
+    "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM", "UNIT_TARGET", "PLAYER_TARGET_CHANGED" }) do
     driver:RegisterEvent(event)
 end
 driver:SetScript("OnEvent", function(_, event, unit)
@@ -1491,6 +1834,15 @@ driver:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         for _, state in pairs(states) do if state.row then updateBuffs(state) end end
         queueRefresh()
+    elseif event == "UNIT_TARGET" or event == "PLAYER_TARGET_CHANGED" then
+        if event == "PLAYER_TARGET_CHANGED" then unit = "player" end
+        if feature("showTargets") then
+            for _, state in pairs(states) do
+                if state.active and (secret(unit) or memberUnit(state.member) == unit) then
+                    updatePartyTarget(state, false)
+                end
+            end
+        end
     elseif event == "UNIT_AURA" then
         if not feature("buffs") or partyIsDragging(_G.PartyFrame) then return end
         if secret(unit) then
@@ -1527,6 +1879,7 @@ driver:SetScript("OnUpdate", function(_, delta)
             if state.active then
                 if visible(state.member) ~= false then colorHealth(state) end
                 updateRange(state)
+                updatePartyTarget(state, false)
             end
         end
     end
@@ -1544,6 +1897,7 @@ local function Status()
     print("Party module: " .. (VV.IsModuleEnabled("party") and "on" or "off")
         .. "; buffs: " .. (VV.db.party.buffs and "on" or "off")
         .. "; range fading: " .. (VV.db.party.rangeFade and "on" or "off")
+        .. "; targets: " .. (VV.db.party.showTargets and "on" or "off")
         .. "; combat: " .. (InCombatLockdown() and "yes" or "no"))
     if VV.conflicts.party then print("Party module suppressed by loaded " .. VV.conflicts.party) end
     for _, state in pairs(states) do
@@ -1569,7 +1923,7 @@ function addon.SetOption(key, value)
     elseif key == "spacing" then
         if type(value) ~= "number" or value ~= value or value < 0 or value > 40 then return false end
         value = math.floor(value + 0.5)
-    elseif (key ~= "buffs" and key ~= "classColors" and key ~= "rangeFade" and key ~= "growUp" and key ~= "showLevels") or type(value) ~= "boolean" then return false end
+    elseif (key ~= "buffs" and key ~= "classColors" and key ~= "rangeFade" and key ~= "growUp" and key ~= "showLevels" and key ~= "showTargets") or type(value) ~= "boolean" then return false end
     VV.db.party[key] = value
     refresh()
     if VV.RefreshOptions then VV.RefreshOptions() end
@@ -1579,17 +1933,18 @@ end
 function addon.HandleSlash(message)
     local key, mode = (message or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
     if key == "options" or key == "settings" then VV.OpenOptions("party"); return end
-    key = ({buffs = "buffs", colors = "classColors", classcolors = "classColors", range = "rangeFade"})[key] or key
+    key = ({buffs = "buffs", colors = "classColors", classcolors = "classColors", range = "rangeFade", targets = "showTargets"})[key] or key
     if key == "spacing" then addon.SetOption("spacing", tonumber(mode))
     elseif key == "grow" and (mode == "up" or mode == "down") then addon.SetOption("growUp", mode == "up")
     elseif key == "roles" then addon.SetOption("rolePin", mode) end
-    if (key == "buffs" or key == "classColors" or key == "rangeFade") and (mode == "on" or mode == "off" or mode == "toggle") then
+    if (key == "buffs" or key == "classColors" or key == "rangeFade" or key == "showTargets") and (mode == "on" or mode == "off" or mode == "toggle") then
         addon.SetOption(key, mode == "on" or mode == "toggle" and not VV.db.party[key])
     end
     if key == "help" then
         VV.Print("/vv party range on | off | toggle fades portraits and buffs using the friendly spell and range opacity.")
         VV.Print("/vv party spacing <0-40>; /vv party grow up | down adjusts portrait-style member layout.")
         VV.Print("/vv party roles off | top | bottom pins tanks before healers at the chosen edge.")
+        VV.Print("/vv party targets on | off | toggle shows party members' current targets.")
     end
     Status()
 end

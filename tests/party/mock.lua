@@ -14,7 +14,10 @@ function Widget:GetNumPoints() return self.point and 1 or 0 end
 function Widget:GetPoint() return unpack(self.point) end
 function Widget:GetLeft() return self.left end
 function Widget:GetTop() return self.top end
-function Widget:GetEffectiveScale() return self.scale or (self.parent and self.parent:GetEffectiveScale()) or 1 end
+function Widget:SetScale(scale) self.localScale = scale end
+function Widget:GetEffectiveScale()
+    return self.scale or (self.localScale or 1) * (self.parent and self.parent:GetEffectiveScale() or 1)
+end
 function Widget:SetFrameLevel(level) self.level = level end
 function Widget:GetFrameLevel() return self.level or 2 end
 function Widget:SetPoint(...) self.point = {...} end
@@ -29,7 +32,7 @@ function Widget:SetTexCoord() end
 function Widget:SetReverse() end
 function Widget:SetDrawEdge() end
 function Widget:SetHideCountdownNumbers() end
-function Widget:EnableMouse() end
+function Widget:EnableMouse(enabled) self.mouseEnabled = enabled end
 function Widget:SetMouseClickEnabled(enabled) self.clicks = enabled end
 function Widget:SetScript(name, fn) self.scripts[name] = fn end
 function Widget:RegisterEvent(event) self.events = self.events or {}; self.events[event] = true end
@@ -69,10 +72,18 @@ function Widget:CreateAnimationGroup()
     return group
 end
 function Widget:SetText(value) self.text = value end
+function Widget:SetTextColor(r, g, b) self.color = {r, g, b} end
+function Widget:SetAtlas(atlas, useAtlasSize) self.atlas, self.useAtlasSize = atlas, useAtlasSize end
+function Widget:AddMaskTexture(mask) self.mask = mask end
+function Widget:SetJustifyH() end
+function Widget:SetWordWrap() end
+function Widget:SetMinMaxValues(min, max) self.minimum, self.maximum = min, max end
+function Widget:SetValue(value) self.value = value end
 function Widget:Clear() self.cooldownValue, self.durationObject = nil, nil end
 function Widget:SetCooldown(start, duration) self.cooldownValue = {start, duration} end
 function Widget:SetCooldownFromDurationObject(value) self.durationObject = value end
 function Widget:SetStatusBarColor(r, g, b, a) self.color = {r, g, b, a} end
+function Widget:SetStatusBarTexture(texture) self.barTexture = texture end
 function Widget:GetStatusBarTexture() return self.barTexture end
 function Widget:SetDesaturated(value) self.desaturated = value end
 function Widget:IsDesaturated() return self.desaturated or false end
@@ -82,6 +93,7 @@ local function widget(parent)
 end
 function Widget:CreateTexture() return widget(self) end
 function Widget:CreateFontString() return widget(self) end
+function Widget:CreateMaskTexture() return widget(self) end
 function CreateFrame(kind, name, parent, template)
     local frame = widget(parent)
     frame.kind, frame.template = kind, template

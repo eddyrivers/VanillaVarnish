@@ -81,6 +81,7 @@ function VV.InitDB()
     end
     if type(db.party.showLevels) ~= "boolean" then db.party.showLevels = false end
     if type(db.party.growUp) ~= "boolean" then db.party.growUp = false end
+    if type(db.party.showTargets) ~= "boolean" then db.party.showTargets = false end
     if db.party.rolePin ~= "top" and db.party.rolePin ~= "bottom" then db.party.rolePin = "off" end
     local spacing = db.party.spacing
     if type(spacing) ~= "number" or spacing ~= spacing or spacing < 0 or spacing > 40 then spacing = 4 end

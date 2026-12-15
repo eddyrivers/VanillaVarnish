@@ -120,27 +120,30 @@ check(ns.tweaksDB.damage == nil and ns.tweaksDB.friendly == nil,
 vv.Party.SetOption("spacing", 8)
 vv.Party.SetOption("growUp", true)
 vv.Party.SetOption("rolePin", "bottom")
+vv.Party.SetOption("showTargets", true)
 ns.SetFeature("groupQuestMarkers", true)
 check(vv.SaveProfile("Party layout"), "Party layout can be saved in a profile")
 check(vv.profileStore["Party layout"].settings.party.spacing == 8
     and vv.profileStore["Party layout"].settings.party.growUp
     and vv.profileStore["Party layout"].settings.party.rolePin == "bottom"
+    and vv.profileStore["Party layout"].settings.party.showTargets
     and vv.profileStore["Party layout"].settings.nameplates.groupQuestMarkers, "Snapshots retain party layout and group markers")
 vv.Party.SetOption("spacing", 2)
 vv.Party.SetOption("growUp", false)
 vv.Party.SetOption("rolePin", "off")
+vv.Party.SetOption("showTargets", false)
 ns.SetFeature("groupQuestMarkers", false)
 check(vv.ProfileModified(), "Party layout changes mark the active profile modified")
 check(vv.LoadProfile("Party layout") and vv.db.party.spacing == 8 and vv.db.party.growUp
-    and vv.db.party.rolePin == "bottom" and ns.tweaksDB.groupQuestMarkers,
+    and vv.db.party.rolePin == "bottom" and vv.db.party.showTargets and ns.tweaksDB.groupQuestMarkers,
     "Loading restores both party layout preferences")
 local legacyParty = vv.profileStore["Party layout"].settings.party
 legacyParty.spacing, legacyParty.growUp = nil, nil
-legacyParty.rolePin = nil
+legacyParty.rolePin, legacyParty.showTargets = nil, nil
 vv.profileStore["Party layout"].settings.nameplates.groupQuestMarkers = nil
 vv.profileStore["Party layout"].settings.nameplates.ignoreMinRange = nil
 check(vv.LoadProfile("Party layout") and vv.db.party.spacing == 4 and not vv.db.party.growUp
-    and vv.db.party.rolePin == "off" and not ns.tweaksDB.groupQuestMarkers
+    and vv.db.party.rolePin == "off" and not vv.db.party.showTargets and not ns.tweaksDB.groupQuestMarkers
     and not vv.ProfileModified(), "Older profiles use compact downward defaults without appearing modified")
 check(vv.LoadPreset("Default") and vv.db.party.spacing == 4 and not vv.db.party.growUp,
     "Built-in presets restore the default party layout")

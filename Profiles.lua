@@ -4,7 +4,7 @@ local fields = {
         "focusEnabled", "focusMode", "focusScale", "focusOpacity", "factionIcons",
         "questieFallback", "groupQuestMarkers", "rangeOpacity", "ignoreMinRange", "damage", "friendly", "swingTimers", "comboPoints"},
     questTracker = {"enabled", "completedSort", "compact", "compactLog", "hideCollapsedBackground"},
-    party = {"buffs", "classColors", "rangeFade", "spacing", "growUp", "showLevels", "rolePin"},
+    party = {"buffs", "classColors", "rangeFade", "spacing", "growUp", "showLevels", "rolePin", "showTargets"},
     tooltips = {"followMouse", "offsetX", "offsetY", "unitColors", "pauseInCombat"},
     groupBrowser = {"compressed", "sort"},
 }
@@ -97,6 +97,7 @@ function VV.ProfileModified()
     if saved.party.spacing == nil then saved.party.spacing = 4 end
     if saved.party.showLevels == nil then saved.party.showLevels = false end
     if saved.party.growUp == nil then saved.party.growUp = false end
+    if saved.party.showTargets == nil then saved.party.showTargets = false end
     if saved.party.rolePin == nil then saved.party.rolePin = "off" end
     if saved.questTracker.compact == nil then saved.questTracker.compact = false end
     if saved.questTracker.compactLog == nil then saved.questTracker.compactLog = false end

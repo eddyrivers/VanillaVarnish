@@ -176,20 +176,24 @@ function VV.RegisterOptions()
         function() return VV.db.party.growUp end,
         function(value) VV.Party.SetOption("growUp", value) end,
         "Place the first party member at the bottom and add members above. Keep the bottom edge in place as members join or leave. Requires portrait-style party frames; changes apply after combat.")
-    Check(party, "party.showLevels", "Show party member levels", -266,
+    Check(party, "party.showTargets", "Show party member targets", -266,
+        function() return VV.db.party.showTargets end,
+        function(value) VV.Party.SetOption("showTargets", value) end,
+        "Show each party member's current target, with its name and difficulty-colored level. Click to select it or hover to cast with your mouseover bindings. In horizontal raid-style layouts, targets can appear below when the right side is occupied.")
+    Check(party, "party.showLevels", "Show party member levels", -310,
         function() return VV.db.party.showLevels end,
         function(value) VV.Party.SetOption("showLevels", value) end,
         "Display each member's level in a circular badge on their portrait. Requires portrait-style party frames.")
     local spacing = CreateFrame("Frame", nil, party)
-    spacing:SetPoint("TOPLEFT", party, "TOPLEFT", 16, -314)
-    spacing:SetPoint("TOPRIGHT", party, "TOPRIGHT", -16, -314)
+    spacing:SetPoint("TOPLEFT", party, "TOPLEFT", 16, -358)
+    spacing:SetPoint("TOPRIGHT", party, "TOPRIGHT", -16, -358)
     spacing:SetHeight(30)
     controls["party.spacing"] = UI.Slider(spacing, "vv.party.spacing", "Space between members", 0, 0, 40, 1, false,
         function() return VV.db.party.spacing end, function(value) VV.Party.SetOption("spacing", value) end,
         "Extra space between portrait-style party members in UI units. Buff rows fit their icons while keeping room for 16 combat buffs. Visible pets keep enough room. Changes apply after combat.")
-    UI.Label(party, "Pin tanks, then healers", 16, -364)
+    UI.Label(party, "Pin tanks, then healers", 16, -408)
     local roles = CreateFrame("DropdownButton", nil, party, "WowStyle1DropdownTemplate")
-    roles:SetPoint("TOPLEFT", party, "TOPLEFT", 208, -358)
+    roles:SetPoint("TOPLEFT", party, "TOPLEFT", 208, -402)
     roles:SetWidth(140)
     roles:SetupMenu(function(_, menu)
         for _, choice in ipairs({{"off", "Off"}, {"top", "Top"}, {"bottom", "Bottom"}}) do
@@ -200,9 +204,9 @@ function VV.RegisterOptions()
     end)
     controls["party.rolePin"] = {dropdown=roles, Refresh=function() roles:GenerateMenu() end}
     local range = UI.Button(party, "Choose friendly range spell", 210, function() VV.Nameplates.OpenOptions("rangeEnabled") end)
-    range:SetPoint("TOPLEFT", party, "TOPLEFT", 16, -410)
+    range:SetPoint("TOPLEFT", party, "TOPLEFT", 16, -454)
     UI.Label(party, "Buffs and range fading need 'Use raid-style party frames' turned off.\nHealth and mana bars keep their native opacity. Some layout changes apply after combat.",
-        16, -454, "GameFontHighlightSmall")
+        16, -498, "GameFontHighlightSmall")
     VV.partyCategory = Settings.RegisterCanvasLayoutSubcategory(VV.rootCategory, party, "Party frames")
     Settings.RegisterAddOnCategory(VV.partyCategory)
     party:SetScript("OnShow", VV.RefreshOptions)
