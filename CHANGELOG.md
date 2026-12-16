@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.23
+
+- bugfix: Portrait-style party target fills line up with the health and resource slots.
+
 ## 1.0.36.22
 
 - bugfix: Party target names and bars fit inside their frames. Targets have circular level badges, and their bar numbers follow the party frame display settings.

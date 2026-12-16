@@ -326,13 +326,15 @@ local function createPortraitTarget(frame)
     frame.chrome:SetAtlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn", true)
     frame.chrome:SetPoint("CENTER")
 
-    -- Share an edge-to-edge fill texture so both bars stay within the wells.
+    -- Keep the fills inside the chrome's two openings, with a shared inset
+    -- from the portrait divider and room for the ridge between the bars.
+    local fillWidth = 67
     frame.health = targetBar(art, "RaidFrame-Hp-Fill", 8, true)
-    frame.health:SetSize(67, 8.5)
-    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", 46, -21.5)
+    frame.health:SetSize(fillWidth, 9)
+    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", 46.5, -18.5)
     frame.power = targetBar(art, "RaidFrame-Hp-Fill", 7, true)
-    frame.power:SetSize(67, 5)
-    frame.power:SetPoint("TOPLEFT", art, "TOPLEFT", 46, -32.5)
+    frame.power:SetSize(fillWidth, 6)
+    frame.power:SetPoint("TOPLEFT", frame.health, "BOTTOMLEFT", 0, -2)
 
     frame.name = targetName(art, "GameFontNormalSmall")
     frame.name:SetPoint("LEFT", art, "LEFT", 50, 12)

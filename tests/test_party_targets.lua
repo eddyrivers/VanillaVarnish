@@ -158,10 +158,12 @@ local healthFill, powerFill = frame.health:GetStatusBarTexture(), frame.power:Ge
 check(healthFill.atlas == "RaidFrame-Hp-Fill"
     and powerFill.atlas == healthFill.atlas
     and not healthFill.mask and not powerFill.mask
-    and frame.health.point[4] == 46 and frame.power.point[4] == 46
-    and frame.health.point[5] == -21.5 and frame.power.point[5] == -32.5
-    and frame.health.width == 67 and frame.power.width == 67,
-    "Fit both fills inside the artwork openings with a common left edge and width")
+    and frame.health.point[4] == 46.5 and frame.health.point[5] == -18.5
+    and frame.power.point[2] == frame.health and frame.power.point[3] == "BOTTOMLEFT"
+    and frame.power.point[4] == 0 and frame.power.point[5] == -2
+    and frame.health.width == 67 and frame.power.width == frame.health.width
+    and frame.health.height == 9 and frame.power.height == 6,
+    "Fit both fills inside the artwork openings and keep their left edges aligned")
 check(frame.point[2] == portrait and frame.point[3] == "TOPRIGHT" and frame.point[5] == -24.5
     and frame:GetEffectiveScale() == 1.25, "Attach beside the portrait at the member's scale")
 check(frame.health.value == 45 and frame.health.maximum == 100 and frame.power.value == 16
