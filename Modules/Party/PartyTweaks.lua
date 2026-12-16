@@ -287,7 +287,7 @@ local function targetBar(parent, atlas, textSize, splitText)
         end
         bar.centerText = label("CENTER", 0)
         if splitText then
-            bar.leftText = label("LEFT", 2)
+            bar.leftText = label("LEFT", 4)
             bar.rightText = label("RIGHT", -2)
         end
     end
@@ -326,15 +326,19 @@ local function createPortraitTarget(frame)
     frame.chrome:SetAtlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn", true)
     frame.chrome:SetPoint("CENTER")
 
-    -- Keep the fills inside the chrome's two openings, with a shared inset
-    -- from the portrait divider and room for the ridge between the bars.
-    local fillWidth = 67
+    -- Use the native target-of-target cutouts. Anchor them to the artwork
+    -- so their rounded edges stay fixed as the fill textures grow or shrink.
     frame.health = targetBar(art, "RaidFrame-Hp-Fill", 8, true)
-    frame.health:SetSize(fillWidth, 9)
-    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", 46.5, -18.5)
+    frame.health:SetSize(70, 10)
+    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", 44, -17)
+    targetMask(art, frame.health:GetStatusBarTexture(), "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health-Mask")
+        :SetPoint("TOPLEFT", art, "TOPLEFT", 15, -14)
+
     frame.power = targetBar(art, "RaidFrame-Hp-Fill", 7, true)
-    frame.power:SetSize(fillWidth, 6)
-    frame.power:SetPoint("TOPLEFT", frame.health, "BOTTOMLEFT", 0, -2)
+    frame.power:SetSize(70, 7)
+    frame.power:SetPoint("TOPLEFT", frame.health, "BOTTOMLEFT", 0, -1)
+    targetMask(art, frame.power:GetStatusBarTexture(), "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Mana-Mask")
+        :SetPoint("TOPLEFT", art, "TOPLEFT", 13, -24)
 
     frame.name = targetName(art, "GameFontNormalSmall")
     frame.name:SetPoint("LEFT", art, "LEFT", 50, 12)

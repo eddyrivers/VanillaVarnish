@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.24
+
+- bugfix: Portrait-style party target bars follow the rounded corners of their frames.
+
 ## 1.0.36.23
 
 - bugfix: Portrait-style party target fills line up with the health and resource slots.

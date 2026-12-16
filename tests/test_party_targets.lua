@@ -155,15 +155,21 @@ check(frame.chrome.atlas == "UI-HUD-UnitFrame-TargetofTarget-PortraitOn" and fra
     and frame.chrome.parent.localScale == 0.75 and frame.portrait.width == 37,
     "Use Blizzard's native target-of-target artwork and scale it as a single unit")
 local healthFill, powerFill = frame.health:GetStatusBarTexture(), frame.power:GetStatusBarTexture()
+local healthMask, powerMask = healthFill.mask, powerFill.mask
 check(healthFill.atlas == "RaidFrame-Hp-Fill"
     and powerFill.atlas == healthFill.atlas
-    and not healthFill.mask and not powerFill.mask
-    and frame.health.point[4] == 46.5 and frame.health.point[5] == -18.5
+    and frame.health.point[4] == 44 and frame.health.point[5] == -17
     and frame.power.point[2] == frame.health and frame.power.point[3] == "BOTTOMLEFT"
-    and frame.power.point[4] == 0 and frame.power.point[5] == -2
-    and frame.health.width == 67 and frame.power.width == frame.health.width
-    and frame.health.height == 9 and frame.power.height == 6,
-    "Fit both fills inside the artwork openings and keep their left edges aligned")
+    and frame.power.point[4] == 0 and frame.power.point[5] == -1
+    and frame.health.width == 70 and frame.power.width == frame.health.width
+    and frame.health.height == 10 and frame.power.height == 7,
+    "Fill the full width of both openings with a common left edge")
+check(healthMask and powerMask and healthMask.useAtlasSize and powerMask.useAtlasSize
+    and healthMask.atlas == "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health-Mask"
+    and powerMask.atlas == "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Mana-Mask"
+    and healthMask.point[2] == frame.chrome.parent and healthMask.point[4] == 15 and healthMask.point[5] == -14
+    and powerMask.point[2] == frame.chrome.parent and powerMask.point[4] == 13 and powerMask.point[5] == -24,
+    "Clip the fills to the native rounded masks anchored to the stationary artwork")
 check(frame.point[2] == portrait and frame.point[3] == "TOPRIGHT" and frame.point[5] == -24.5
     and frame:GetEffectiveScale() == 1.25, "Attach beside the portrait at the member's scale")
 check(frame.health.value == 45 and frame.health.maximum == 100 and frame.power.value == 16
