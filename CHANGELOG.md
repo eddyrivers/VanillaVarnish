@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.22
+
+- bugfix: Party target names and bars fit inside their frames. Targets have circular level badges, and their bar numbers follow the party frame display settings.
+
 ## 1.0.36.21
 
 - bugfix: Party level badges keep their background opaque when an out-of-range portrait fades.

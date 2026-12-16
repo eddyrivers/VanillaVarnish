@@ -192,11 +192,10 @@ local function updateBorderSampling(member, enabled)
     end
 end
 
-local function createLevelBadge(member, portrait)
-    local badge = CreateFrame("Frame", nil, member)
-    badge:SetFrameLevel(member:GetFrameLevel() + 3)
-    badge:SetSize(21, 21)
-    badge:SetPoint("CENTER", portrait, "BOTTOMLEFT", 5, 5)
+local function createLevelBadge(parent, size)
+    local badge = CreateFrame("Frame", nil, parent)
+    badge:SetFrameLevel(parent:GetFrameLevel() + 3)
+    badge:SetSize(size, size)
 
     local background = badge:CreateTexture(nil, "ARTWORK")
     background:SetAllPoints()
@@ -240,7 +239,8 @@ local function updateLevelBadge(state, portraitStyle)
     end
     if not badge then
         if InCombatLockdown() then return end
-        badge = createLevelBadge(member, portrait)
+        badge = createLevelBadge(member, 21)
+        badge:SetPoint("CENTER", portrait, "BOTTOMLEFT", 5, 5)
         state.levelBadge = badge
     end
     badge.text:SetText(level)
@@ -270,7 +270,7 @@ local function portraitCenterY(member)
     return -24.5
 end
 
-local function targetBar(parent, atlas)
+local function targetBar(parent, atlas, textSize, splitText)
     local bar = CreateFrame("StatusBar", nil, parent)
     local fill = bar:CreateTexture(nil, "BORDER")
     fill:SetAtlas(atlas)
@@ -278,6 +278,19 @@ local function targetBar(parent, atlas)
     bar:EnableMouse(false)
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(0)
+    if textSize then
+        local function label(point, x)
+            local text = bar:CreateFontString(nil, "OVERLAY", "TextStatusBarText")
+            text:SetTextHeight(textSize)
+            text:SetPoint(point, bar, point, x, 0)
+            return text
+        end
+        bar.centerText = label("CENTER", 0)
+        if splitText then
+            bar.leftText = label("LEFT", 2)
+            bar.rightText = label("RIGHT", -2)
+        end
+    end
     return bar
 end
 
@@ -288,17 +301,11 @@ local function targetMask(parent, texture, atlas)
     return mask
 end
 
-local function createTargetLabels(frame, parent, left, right, y, nameFont)
-    frame.targetLevel = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.targetLevel:SetSize(17, 12)
-    frame.targetLevel:SetJustifyH("RIGHT")
-    frame.targetLevel:SetPoint("RIGHT", parent, "RIGHT", -right, y)
-
-    frame.name = parent:CreateFontString(nil, "OVERLAY", nameFont)
-    frame.name:SetJustifyH("LEFT")
-    frame.name:SetWordWrap(false)
-    frame.name:SetPoint("LEFT", parent, "LEFT", left, y)
-    frame.name:SetPoint("RIGHT", frame.targetLevel, "LEFT", -2, 0)
+local function targetName(parent, font)
+    local name = parent:CreateFontString(nil, "OVERLAY", font)
+    name:SetJustifyH("LEFT")
+    name:SetWordWrap(false)
+    return name
 end
 
 local function createPortraitTarget(frame)
@@ -319,16 +326,19 @@ local function createPortraitTarget(frame)
     frame.chrome:SetAtlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn", true)
     frame.chrome:SetPoint("CENTER")
 
-    -- Measure both fills from the target-of-target atlas's openings. The
-    -- full-size party frame masks crop the fills at this smaller size.
-    frame.health = targetBar(art, "RaidFrame-Hp-Fill")
-    frame.health:SetSize(71, 9)
-    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", 45, -21)
-    frame.power = targetBar(art, "UI-HUD-UnitFrame-TargetofTarget-PortraitOn-Bar-Mana")
-    frame.power:SetSize(71, 6)
-    frame.power:SetPoint("TOPLEFT", art, "TOPLEFT", 45, -33)
+    -- Share an edge-to-edge fill texture so both bars stay within the wells.
+    frame.health = targetBar(art, "RaidFrame-Hp-Fill", 8, true)
+    frame.health:SetSize(67, 8.5)
+    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", 46, -21.5)
+    frame.power = targetBar(art, "RaidFrame-Hp-Fill", 7, true)
+    frame.power:SetSize(67, 5)
+    frame.power:SetPoint("TOPLEFT", art, "TOPLEFT", 46, -32.5)
 
-    createTargetLabels(frame, art, 45, 4, 11.5, "GameFontNormalSmall")
+    frame.name = targetName(art, "GameFontNormalSmall")
+    frame.name:SetPoint("LEFT", art, "LEFT", 50, 12)
+    frame.name:SetPoint("RIGHT", art, "RIGHT", -8, 12)
+    frame.levelBadge = createLevelBadge(art, 19)
+    frame.levelBadge:SetPoint("CENTER", frame.portrait, "BOTTOMLEFT", 5, 5)
 end
 
 local function createCompactTarget(frame)
@@ -337,13 +347,18 @@ local function createCompactTarget(frame)
     frame.background:SetVertexColor(0.18, 0.18, 0.18)
     frame.background:SetAllPoints()
 
-    frame.health = targetBar(frame, "RaidFrame-Hp-Fill")
+    frame.health = targetBar(frame, "RaidFrame-Hp-Fill", 8)
     frame.power = targetBar(frame, "_RaidFrame-Resource-Fill")
     local powerBackground = frame.power:CreateTexture(nil, "BACKGROUND")
     powerBackground:SetAtlas("_RaidFrame-Resource-Background")
     powerBackground:SetAllPoints()
 
-    createTargetLabels(frame, frame.health, 2, 2, 0, "GameFontHighlightSmall")
+    frame.levelBadge = createLevelBadge(frame, 13)
+    frame.levelBadge.text:SetTextHeight(8)
+    frame.levelBadge:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -1)
+    frame.name = targetName(frame, "GameFontHighlightSmall")
+    frame.name:SetPoint("LEFT", frame, "TOPLEFT", 3, -7)
+    frame.name:SetPoint("RIGHT", frame.levelBadge, "LEFT", -2, 0)
 end
 
 local function createPartyTarget(state)
@@ -454,7 +469,7 @@ local function layoutPartyTarget(state)
 
     local w, h = readable(member:GetWidth()), readable(member:GetHeight())
     local width = type(w) == "number" and math.max(32, w * 0.75) or TARGET_WIDTH
-    local height = type(h) == "number" and math.max(12, h * 0.9) or 32
+    local height = type(h) == "number" and math.max(28, h * 0.9) or 32
     frame:SetSize(width, height)
     frame:SetPoint("LEFT", member, "RIGHT", TARGET_GAP, 0)
     if not compactTargetClear(state) then
@@ -465,14 +480,84 @@ local function layoutPartyTarget(state)
 
     local powerHeight = math.max(3, math.floor(height * 0.22))
     frame.health:ClearAllPoints()
-    frame.health:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+    frame.health:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -14)
     frame.health:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, powerHeight + 2)
     frame.power:ClearAllPoints()
     frame.power:SetPoint("TOPLEFT", frame.health, "BOTTOMLEFT", 0, -1)
     frame.power:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
 end
 
-local function updateTargetBar(bar, maximum, current, unit)
+local function targetTextMode(state)
+    if not state.compact then
+        if not GetCVar or GetCVar("statusText") == "0" then return end
+        local mode = GetCVar("statusTextDisplay")
+        if type(mode) == "string" and mode ~= "" then return mode end
+        if GetCVar("statusText") == "1" then return "NUMERIC" end
+        return
+    end
+    local member = state.member
+    local options = member.optionTable
+    local mode = options and (CompactUnitFrame_GetOptionHealthText
+        and CompactUnitFrame_GetOptionHealthText(member, options) or options.healthText)
+    return mode or (GetCVar and GetCVar("raidFramesHealthText"))
+end
+
+local function abbreviated(value)
+    if AbbreviateNumbers then
+        local ok, text = attempt(AbbreviateNumbers, value)
+        if ok then return text end
+    end
+    return value
+end
+
+local function setTargetBarText(label, format, ...)
+    if not attempt(label.SetFormattedText, label, format, ...) then label:SetText("") end
+end
+
+local function setTargetPercent(label, unit, isPower, value, maximum)
+    if not secret(value) and not secret(maximum) then
+        label:SetFormattedText("%d%%", math.ceil(value * 100 / maximum))
+        return
+    end
+    local curve = CurveConstants and CurveConstants.ScaleTo100
+    local ok, percent
+    if curve and isPower and UnitPowerPercent then
+        ok, percent = attempt(UnitPowerPercent, unit, nil, false, curve)
+    elseif curve and not isPower and UnitHealthPercent then
+        ok, percent = attempt(UnitHealthPercent, unit, false, curve)
+    end
+    if ok and (secret(percent) or type(percent) == "number") then
+        setTargetBarText(label, "%.0f%%", percent)
+    end
+end
+
+local function updateTargetBarText(bar, mode, unit, powerToken, value, maximum)
+    if not bar.centerText then return end
+    bar.centerText:SetText("")
+    if bar.leftText then
+        bar.leftText:SetText("")
+        bar.rightText:SetText("")
+    end
+    if not secret(maximum) and maximum == nil then return end
+    if mode == "NUMERIC" then
+        setTargetBarText(bar.centerText, "%s / %s", abbreviated(value), abbreviated(maximum))
+    elseif mode == "PERCENT" or mode == "perc" then
+        setTargetPercent(bar.centerText, unit, powerToken ~= nil, value, maximum)
+    elseif mode == "BOTH" and bar.rightText then
+        setTargetBarText(bar.rightText, "%s", abbreviated(value))
+        if not powerToken or powerToken == "MANA" then
+            setTargetPercent(bar.leftText, unit, powerToken ~= nil, value, maximum)
+        end
+    elseif mode == "health" then
+        setTargetBarText(bar.centerText, "%s", abbreviated(value))
+    elseif mode == "losthealth" then
+        if not secret(value) and not secret(maximum) and maximum > value then
+            setTargetBarText(bar.centerText, "-%s", abbreviated(maximum - value))
+        end
+    end
+end
+
+local function updateTargetBar(bar, maximum, current, unit, mode, powerToken)
     -- Forward restricted numeric values straight to the native status bar.
     -- Never compare, divide, or stringify them. If the client rejects the
     -- operation, hide the target rather than show a stale health value.
@@ -484,20 +569,25 @@ local function updateTargetBar(bar, maximum, current, unit)
     if not secret(max) and max <= 0 then
         bar:SetMinMaxValues(0, 1)
         bar:SetValue(0)
+        updateTargetBarText(bar)
         return true
     end
     local okRange = attempt(bar.SetMinMaxValues, bar, 0, max)
     local okFill = attempt(bar.SetValue, bar, value)
+    updateTargetBarText(bar, mode, unit, powerToken, value, max)
     return okRange and okFill
 end
 
-local function updateTargetLevel(label, unit)
+local function updateTargetLevel(badge, unit)
+    local label = badge.text
     local ok, level = attempt(UnitLevel, unit)
     level = readable(level)
     if not ok or type(level) ~= "number" or level == 0 then
         label:SetText("")
+        badge:Hide()
         return
     end
+    badge:Show()
     if level < 0 then
         label:SetText("??")
         label:SetTextColor(1, 0.1, 0.1)
@@ -563,17 +653,20 @@ local function updatePartyTarget(state, layout)
         frame:SetAlpha(1)
         frame.restrictedExistence = nil
     end
-    if not updateTargetBar(frame.health, UnitHealthMax, UnitHealth, unit) then
+    local mode = readable(targetTextMode(state))
+    if not updateTargetBar(frame.health, UnitHealthMax, UnitHealth, unit, mode) then
         hidePartyTarget(state, unit)
         return
     end
-    if not updateTargetBar(frame.power, UnitPowerMax, UnitPower, unit) then
-        frame.power:SetMinMaxValues(0, 1)
-        frame.power:SetValue(0)
-    end
     local okPower, _, token = pcall(UnitPowerType, unit)
     token = readable(token)
-    local color = okPower and type(token) == "string" and PowerBarColor and PowerBarColor[token]
+    local powerToken = okPower and type(token) == "string" and token or "UNKNOWN"
+    if not updateTargetBar(frame.power, UnitPowerMax, UnitPower, unit, mode, powerToken) then
+        frame.power:SetMinMaxValues(0, 1)
+        frame.power:SetValue(0)
+        updateTargetBarText(frame.power)
+    end
+    local color = PowerBarColor and PowerBarColor[powerToken]
     if color then frame.power:SetStatusBarColor(color.r, color.g, color.b)
     else frame.power:SetStatusBarColor(0.1, 0.35, 0.9) end
     if frame.portrait then
@@ -590,7 +683,7 @@ local function updatePartyTarget(state, layout)
     end
     local okName, name = attempt(UnitName, unit)
     if not okName or not attempt(frame.name.SetText, frame.name, name) then frame.name:SetText("") end
-    updateTargetLevel(frame.targetLevel, unit)
+    updateTargetLevel(frame.levelBadge, unit)
     frame:Show()
     updateTargetMouse(state, unit, true)
 end

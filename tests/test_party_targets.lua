@@ -40,6 +40,12 @@ function SetPortraitTexture(texture, unit)
     texture:SetTexture(targets[unit].guid)
 end
 PowerBarColor = {RAGE={r=1, g=0, b=0}, MANA={r=0, g=0.35, b=1}}
+local statusText, statusMode, raidMode = "1", "BOTH", "none"
+function GetCVar(name)
+    if name == "statusText" then return statusText end
+    if name == "statusTextDisplay" then return statusMode end
+    if name == "raidFramesHealthText" then return raidMode end
+end
 
 local function display(member)
     for _, frame in ipairs(Mock.frames) do
@@ -150,20 +156,42 @@ check(frame.chrome.atlas == "UI-HUD-UnitFrame-TargetofTarget-PortraitOn" and fra
     "Use Blizzard's native target-of-target artwork and scale it as a single unit")
 local healthFill, powerFill = frame.health:GetStatusBarTexture(), frame.power:GetStatusBarTexture()
 check(healthFill.atlas == "RaidFrame-Hp-Fill"
-    and powerFill.atlas == "UI-HUD-UnitFrame-TargetofTarget-PortraitOn-Bar-Mana"
+    and powerFill.atlas == healthFill.atlas
     and not healthFill.mask and not powerFill.mask
-    and frame.health.point[4] == 45 and frame.power.point[4] == 45
-    and frame.health.point[5] == -21 and frame.power.point[5] == -33
-    and frame.health.width == 71 and frame.power.width == 71,
+    and frame.health.point[4] == 46 and frame.power.point[4] == 46
+    and frame.health.point[5] == -21.5 and frame.power.point[5] == -32.5
+    and frame.health.width == 67 and frame.power.width == 67,
     "Fit both fills inside the artwork openings with a common left edge and width")
 check(frame.point[2] == portrait and frame.point[3] == "TOPRIGHT" and frame.point[5] == -24.5
     and frame:GetEffectiveScale() == 1.25, "Attach beside the portrait at the member's scale")
 check(frame.health.value == 45 and frame.health.maximum == 100 and frame.power.value == 16
     and frame.health.color[2] > frame.health.color[1] and frame.power.color[1] == 1,
     "Show green health and color resource by its type")
-check(frame.name.text == "Wolf" and frame.targetLevel.text == 23 and frame.targetLevel.color[2] == difficult.g
-    and frame.name.point[2] == frame.targetLevel,
-    "Use the name slot for the unit's name and native difficulty-colored level")
+local level = frame.levelBadge
+check(frame.name.text == "Wolf" and frame.name.point[2] == frame.chrome.parent and frame.name.point[4] == -8
+    and level.point[2] == frame.portrait and level.point[3] == "BOTTOMLEFT"
+    and level.width == level.height and level.text.text == 23 and level.text.color[2] == difficult.g,
+    "Pad the name inside its slot and show the con-colored level on the portrait badge")
+check(frame.health.leftText.text == "45%" and frame.health.rightText.text == "45"
+    and frame.power.leftText.text == "" and frame.power.rightText.text == "16",
+    "Both mode shows percent and current health, and current rage without a percentage")
+targets.party1target.powerType = "MANA"
+Mock.Tick(0.21)
+check(frame.power.leftText.text == "16%" and frame.power.rightText.text == "16",
+    "Both mode includes a percentage for mana")
+statusMode = "NUMERIC"
+Mock.Event("CVAR_UPDATE", "statusTextDisplay")
+check(frame.health.centerText.text == "45 / 100" and frame.power.centerText.text == "16 / 100"
+    and frame.health.leftText.text == "" and frame.health.rightText.text == "",
+    "Numeric mode switches to current and maximum and clears the old text")
+statusMode = "PERCENT"
+Mock.Event("CVAR_UPDATE", "statusTextDisplay")
+check(frame.health.centerText.text == "45%" and frame.power.centerText.text == "16%",
+    "Percent mode centers the two percentages inside their bars")
+statusText, statusMode = "0", "NONE"
+Mock.Event("CVAR_UPDATE", "statusTextDisplay")
+check(frame.health.centerText.text == "" and frame.power.centerText.text == "", "Hidden status mode clears both bars")
+statusText, statusMode = "1", "PERCENT"
 check(frame.mouseEnabled == false and frame.health.mouseEnabled == false and frame.power.mouseEnabled == false,
     "The display does not intercept clicks")
 local glow = debuff.vvDispelGlow
@@ -187,12 +215,18 @@ Mock.Tick(0.21)
 check(clickFor("party1target") == hit, "Clicks resume on leaving Edit Mode")
 
 local secretHealth = {secret=true}
+CurveConstants = {ScaleTo100={}}
+function UnitHealthPercent(unit, _, curve)
+    assert(curve == CurveConstants.ScaleTo100 and unit == "party1target")
+    return 45
+end
 Mock.combat = true
 Mock.Event("PLAYER_REGEN_DISABLED")
 check(clickFor("party1target") == hit and frame:IsShown(), "Keep the prepared unit button active during combat")
 targets.party1target.health = secretHealth
 Mock.Tick(0.21)
-check(frame:IsShown() and frame.health.value == secretHealth, "Forward restricted health to the status bar without arithmetic")
+check(frame:IsShown() and frame.health.value == secretHealth and frame.health.centerText.text == "45%",
+    "Forward restricted health to the status bar and let the client derive the percentage")
 local setValue = frame.health.SetValue
 function frame.health:SetValue(value)
     if issecretvalue(value) then error("status bar refused restricted health") end
@@ -224,11 +258,11 @@ nativeUnitWatch()
 Mock.Event("UNIT_TARGET", "party1")
 check(frame:IsShown() and frame.portrait.textureValue == "boar" and frame.health.value == 28
     and frame.power.value == 0 and clickFor("party1target") == hit and frame.name.text == "Boar"
-    and frame.targetLevel.text == 9 and frame.targetLevel.color[2] == easy.g,
+    and frame.levelBadge.text.text == 9 and frame.levelBadge.text.color[2] == easy.g and frame.power.centerText.text == "",
     "Refresh name, level, bars, and unit input on a combat target change even without native con data")
 wolf.level = {secret=true}
 Mock.Tick(0.21)
-check(frame.targetLevel.text == "", "Clear the last level when the client restricts the new value")
+check(not level:IsShown() and level.text.text == "", "Hide the badge when the client restricts the new level")
 portrait.displayedUnit = "party2"
 Mock.Event("GROUP_ROSTER_UPDATE")
 check(frame.name.text == "Mage" and hit.cover:IsVisible() and hit.attributes.unit == "party1target",
@@ -271,8 +305,8 @@ local a, b, c = assert(display(first)), assert(display(second)), assert(display(
 check(not display(lateMember):IsShown() and a:IsShown() and b:IsShown() and c:IsShown(),
     "Only active raid-style party members display targets, including the player when present")
 check(b.name.text == "Mage" and not b.portrait and b.width == 60 and b.height == 36
-    and b.health.color[2] > b.health.color[1] and b.targetLevel.text == 19
-    and c.targetLevel.text == "??" and c.targetLevel.color[1] == 1,
+    and b.health.color[2] > b.health.color[1] and b.levelBadge.text.text == 19
+    and c.levelBadge.text.text == "??" and c.levelBadge.text.color[1] == 1,
     "Compact targets match the member's proportions and show green health and difficulty-colored levels")
 check(b.background.atlas == "raidframe-hp-bg-white"
     and b.health:GetStatusBarTexture().atlas == "RaidFrame-Hp-Fill"
@@ -280,6 +314,14 @@ check(b.background.atlas == "raidframe-hp-bg-white"
     "Compact targets use Blizzard's raid-frame background and bars")
 check(b.point[1] == "LEFT" and b.point[3] == "RIGHT" and b:GetEffectiveScale() == 2,
     "Vertical raid-style targets use the right side at their member's scale")
+second.optionTable = {healthText="losthealth"}
+raidMode = "perc"
+Mock.Event("CVAR_UPDATE", "raidFramesHealthText")
+check(b.health.centerText.text == "-25" and not b.power.centerText and a.health.centerText.text == "28%",
+    "Raid-style targets use the native member's health text mode, with the raid CVar as fallback")
+second.optionTable.healthText = "health"
+Mock.Tick(0.21)
+check(b.health.centerText.text == "75", "Raid-style health remaining shows the target's current value")
 
 -- Give the next member the same physical row despite having a different scale.
 second.left, second.bottom = 91, 185

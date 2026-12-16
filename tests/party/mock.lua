@@ -72,6 +72,8 @@ function Widget:CreateAnimationGroup()
     return group
 end
 function Widget:SetText(value) self.text = value end
+function Widget:SetTextHeight(height) self.textHeight = height end
+function Widget:SetFormattedText(format, ...) self.text = string.format(format, ...) end
 function Widget:SetTextColor(r, g, b) self.color = {r, g, b} end
 function Widget:SetAtlas(atlas, useAtlasSize) self.atlas, self.useAtlasSize = atlas, useAtlasSize end
 function Widget:AddMaskTexture(mask) self.mask = mask end
