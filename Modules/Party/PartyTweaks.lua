@@ -651,7 +651,8 @@ local function updateRange(state)
         if widget then widgets[widget] = true; applyFade(widget, opacity) end
     end
     fade(state.member.Portrait or state.member.portrait)
-    fade(state.levelBadge)
+    -- Dim the number while the badge still covers the portrait border.
+    if state.levelBadge then fade(state.levelBadge.text) end
     fade(state.row)
     local pool = state.member.AuraFramePool
     if pool and pool.EnumerateActive then

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.21
+
+- bugfix: Party level badges keep their background opaque when an out-of-range portrait fades.
+
 ## 1.0.36.20
 
 - Show each party member's target with green health, its name, and a difficulty-colored level. Click to target it or cast using your mouseover bindings. Turn it on in Party frames settings.

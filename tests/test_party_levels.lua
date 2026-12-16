@@ -27,7 +27,18 @@ assert(badge.point[2] == member.Portrait and badge.point[3] == "BOTTOMLEFT")
 assert(badge:IsShown() and badge.text.text == 47)
 assert(atlasReads == 1, "The badge uses the player frame artwork")
 
+local outOfRange = true
+vv.db.nameplates.friendly = "Healing Touch"
+vv.db.nameplates.rangeOpacity = 0.5
+vv.Nameplates.SpellInRange = function() return not outOfRange end
+Mock.Tick(0.21)
+assert(member.Portrait:GetAlpha() == 0.5 and badge:GetAlpha() == 1 and badge.text:GetAlpha() == 0.5,
+    "Fade the portrait and level text while the badge background covers the frame")
+
 Mock.combat = true
+outOfRange = false
+Mock.Tick(0.21)
+assert(badge:GetAlpha() == 1 and badge.text:GetAlpha() == 1, "Returning to range restores the level text in combat")
 levels.party1 = 48
 Mock.Event("UNIT_LEVEL", "party1")
 assert(badge.text.text == 48, "A level-up updates the existing badge during combat")
