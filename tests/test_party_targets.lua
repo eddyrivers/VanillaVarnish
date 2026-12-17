@@ -84,6 +84,12 @@ end
 
 function CreateFrame(kind, name, parent, template)
     local frame = stockCreateFrame(kind, name, parent, template)
+    local createMask = frame.CreateMaskTexture
+    function frame:CreateMaskTexture()
+        local mask = createMask(self)
+        mask:SetSize(128, 32)
+        return mask
+    end
     if kind == "Button" and template == "SecureUnitButtonTemplate" then
         assert(not Mock.combat and select(2, parent:IsProtected()))
         hitboxes[#hitboxes + 1] = frame
@@ -160,18 +166,23 @@ local healthFill, powerFill = frame.health:GetStatusBarTexture(), frame.power:Ge
 local healthMask, powerMask = healthFill.mask, powerFill.mask
 check(healthFill.atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health"
     and powerFill.atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Rage"
+    and frame.health.point[2] == frame.chrome.parent and frame.health.point[3] == "TOPLEFT"
+    and frame.power.point[2] == frame.chrome.parent and frame.power.point[3] == "TOPLEFT"
     and frame.health.point[4] == 44.5 and frame.health.point[5] == -17
-    and frame.power.point[2] == frame.health and frame.power.point[3] == "BOTTOMLEFT"
-    and frame.power.point[4] == 0 and frame.power.point[5] == -2
-    and frame.health.width == 70 and frame.power.width == frame.health.width
-    and frame.health.height == 10 and frame.power.height == 7,
-    "Fill the full width of both openings with a common left edge")
+    and frame.power.point[4] == 44.5 and frame.power.point[5] == -29
+    and frame.health.width == 71.25 and frame.power.width == frame.health.width
+    and frame.health.height == 13 and frame.power.height == 8.5,
+    "Grow both fills without moving either top-left anchor")
+local maskScaleX, healthMaskScaleY, powerMaskScaleY = 71.25 / 70, 13 / 10, 8.5 / 7
 check(healthMask and powerMask and healthMask.useAtlasSize and powerMask.useAtlasSize
     and healthMask.atlas == "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health-Mask"
     and powerMask.atlas == "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Mana-Mask"
-    and healthMask.point[2] == frame.chrome.parent and healthMask.point[4] == 15.5 and healthMask.point[5] == -14
-    and powerMask.point[2] == frame.chrome.parent and powerMask.point[4] == 13.5 and powerMask.point[5] == -25,
-    "Clip the fills to the native rounded masks anchored to the stationary artwork")
+    and healthMask.point[2] == frame.health and healthMask.point[4] == -29 * maskScaleX
+    and healthMask.point[5] == 3 * healthMaskScaleY and healthMask.height == 32 * healthMaskScaleY
+    and powerMask.point[2] == frame.power and powerMask.point[4] == -31 * maskScaleX
+    and powerMask.point[5] == 4 * powerMaskScaleY and powerMask.height == 32 * powerMaskScaleY
+    and healthMask.width == 128 * maskScaleX and powerMask.width == healthMask.width,
+    "Scale each rounded mask with its own bar so the border does not clip the added fill")
 check(frame.point[2] == portrait and frame.point[3] == "TOPRIGHT" and frame.point[5] == -24.5
     and frame:GetEffectiveScale() == 1.25, "Attach beside the portrait at the member's scale")
 check(frame.health.value == 45 and frame.health.maximum == 100 and frame.power.value == 16

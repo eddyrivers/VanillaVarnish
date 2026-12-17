@@ -303,6 +303,14 @@ local function targetMask(parent, texture, atlas)
     return mask
 end
 
+local function fitPortraitTargetMask(bar, atlas, x, y, originalHeight)
+    local mask = targetMask(bar, bar:GetStatusBarTexture(), atlas)
+    local scaleX, scaleY = bar:GetWidth() / 70, bar:GetHeight() / originalHeight
+    mask:SetSize(mask:GetWidth() * scaleX, mask:GetHeight() * scaleY)
+    -- Resize with the bar so the rounded corners stay fixed as it fills.
+    mask:SetPoint("TOPLEFT", bar, "TOPLEFT", x * scaleX, y * scaleY)
+end
+
 local function targetName(parent, font)
     local name = parent:CreateFontString(nil, "OVERLAY", font)
     name:SetJustifyH("LEFT")
@@ -328,19 +336,16 @@ local function createPortraitTarget(frame)
     frame.chrome:SetAtlas("UI-HUD-UnitFrame-TargetofTarget-PortraitOn", true)
     frame.chrome:SetPoint("CENTER")
 
-    -- Use the native target-of-target cutouts. Anchor them to the artwork
-    -- so their rounded edges stay fixed as the fill textures grow or shrink.
+    local barLeft, barWidth = 44.5, 71.25
     frame.health = targetBar(art, PLAYER_BAR_ATLAS .. "Health", 8, true)
-    frame.health:SetSize(70, 10)
-    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", 44.5, -17)
-    targetMask(art, frame.health:GetStatusBarTexture(), "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health-Mask")
-        :SetPoint("TOPLEFT", art, "TOPLEFT", 15.5, -14)
+    frame.health:SetSize(barWidth, 13)
+    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", barLeft, -17)
+    fitPortraitTargetMask(frame.health, "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health-Mask", -29, 3, 10)
 
     frame.power = targetBar(art, PLAYER_BAR_ATLAS .. "Mana", 7, true)
-    frame.power:SetSize(70, 7)
-    frame.power:SetPoint("TOPLEFT", frame.health, "BOTTOMLEFT", 0, -2)
-    targetMask(art, frame.power:GetStatusBarTexture(), "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Mana-Mask")
-        :SetPoint("TOPLEFT", art, "TOPLEFT", 13.5, -25)
+    frame.power:SetSize(barWidth, 8.5)
+    frame.power:SetPoint("TOPLEFT", art, "TOPLEFT", barLeft, -29)
+    fitPortraitTargetMask(frame.power, "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Mana-Mask", -31, 4, 7)
 
     frame.name = targetName(art, "GameFontNormalSmall")
     frame.name:SetPoint("LEFT", art, "LEFT", 50, 12)

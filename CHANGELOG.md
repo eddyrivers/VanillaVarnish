@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.26
+
+- Portrait-style party target fills cover more of their health and resource slots.
+
 ## 1.0.36.25
 
 - Portrait-style party target bars use the player frame's colors and gradients and fit more closely inside their borders.
