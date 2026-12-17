@@ -39,7 +39,9 @@ function SetPortraitTexture(texture, unit)
     if restrictedExistence and unit == "party1target" then error("portrait refused") end
     texture:SetTexture(targets[unit].guid)
 end
-PowerBarColor = {RAGE={r=1, g=0, b=0}, MANA={r=0, g=0.35, b=1}}
+PowerBarColor = {RAGE={r=1, g=0, b=0, atlasElementName="Rage"},
+    MANA={r=0, g=0.35, b=1}, FOCUS={r=1, g=0.5, b=0.25, atlasElementName="Focus"}}
+C_Texture = {GetAtlasInfo=function(atlas) return not atlas:match("Focus$") and {} or nil end}
 local statusText, statusMode, raidMode = "1", "BOTH", "none"
 function GetCVar(name)
     if name == "statusText" then return statusText end
@@ -156,25 +158,26 @@ check(frame.chrome.atlas == "UI-HUD-UnitFrame-TargetofTarget-PortraitOn" and fra
     "Use Blizzard's native target-of-target artwork and scale it as a single unit")
 local healthFill, powerFill = frame.health:GetStatusBarTexture(), frame.power:GetStatusBarTexture()
 local healthMask, powerMask = healthFill.mask, powerFill.mask
-check(healthFill.atlas == "RaidFrame-Hp-Fill"
-    and powerFill.atlas == healthFill.atlas
-    and frame.health.point[4] == 44 and frame.health.point[5] == -17
+check(healthFill.atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health"
+    and powerFill.atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Rage"
+    and frame.health.point[4] == 44.5 and frame.health.point[5] == -17
     and frame.power.point[2] == frame.health and frame.power.point[3] == "BOTTOMLEFT"
-    and frame.power.point[4] == 0 and frame.power.point[5] == -1
+    and frame.power.point[4] == 0 and frame.power.point[5] == -2
     and frame.health.width == 70 and frame.power.width == frame.health.width
     and frame.health.height == 10 and frame.power.height == 7,
     "Fill the full width of both openings with a common left edge")
 check(healthMask and powerMask and healthMask.useAtlasSize and powerMask.useAtlasSize
     and healthMask.atlas == "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health-Mask"
     and powerMask.atlas == "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Mana-Mask"
-    and healthMask.point[2] == frame.chrome.parent and healthMask.point[4] == 15 and healthMask.point[5] == -14
-    and powerMask.point[2] == frame.chrome.parent and powerMask.point[4] == 13 and powerMask.point[5] == -24,
+    and healthMask.point[2] == frame.chrome.parent and healthMask.point[4] == 15.5 and healthMask.point[5] == -14
+    and powerMask.point[2] == frame.chrome.parent and powerMask.point[4] == 13.5 and powerMask.point[5] == -25,
     "Clip the fills to the native rounded masks anchored to the stationary artwork")
 check(frame.point[2] == portrait and frame.point[3] == "TOPRIGHT" and frame.point[5] == -24.5
     and frame:GetEffectiveScale() == 1.25, "Attach beside the portrait at the member's scale")
 check(frame.health.value == 45 and frame.health.maximum == 100 and frame.power.value == 16
-    and frame.health.color[2] > frame.health.color[1] and frame.power.color[1] == 1,
-    "Show green health and color resource by its type")
+    and frame.health.color[1] == 1 and frame.health.color[2] == 1 and frame.health.color[3] == 1
+    and frame.power.color[1] == 1 and frame.power.color[2] == 1 and frame.power.color[3] == 1,
+    "Keep the player art's original colors")
 local level = frame.levelBadge
 check(frame.name.text == "Wolf" and frame.name.point[2] == frame.chrome.parent and frame.name.point[4] == -8
     and level.point[2] == frame.portrait and level.point[3] == "BOTTOMLEFT"
@@ -183,8 +186,15 @@ check(frame.name.text == "Wolf" and frame.name.point[2] == frame.chrome.parent a
 check(frame.health.leftText.text == "45%" and frame.health.rightText.text == "45"
     and frame.power.leftText.text == "" and frame.power.rightText.text == "16",
     "Both mode shows percent and current health, and current rage without a percentage")
+targets.party1target.powerType = "FOCUS"
+Mock.Tick(0.21)
+check(powerFill.atlas == "RaidFrame-Hp-Fill" and frame.power.color[2] == 0.5,
+    "Use the native resource color when a player atlas is missing")
 targets.party1target.powerType = "MANA"
 Mock.Tick(0.21)
+check(powerFill.atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Mana"
+    and powerFill.mask == powerMask and frame.power.color[2] == 1,
+    "Switch to the native blue gradient without changing the rounded mask")
 check(frame.power.leftText.text == "16%" and frame.power.rightText.text == "16",
     "Both mode includes a percentage for mana")
 statusMode = "NUMERIC"

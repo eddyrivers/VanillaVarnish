@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.25
+
+- Portrait-style party target bars use the player frame's colors and gradients and fit more closely inside their borders.
+
 ## 1.0.36.24
 
 - bugfix: Portrait-style party target bars follow the rounded corners of their frames.

@@ -30,6 +30,8 @@ local TARGET_GAP, TARGET_ART_SCALE = 8, 0.75
 local TARGET_ART_WIDTH, TARGET_ART_HEIGHT = 120, 49
 local TARGET_WIDTH = TARGET_ART_WIDTH * TARGET_ART_SCALE
 local TARGET_DEBUFF_GAP = 16
+local PLAYER_BAR_ATLAS = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-"
+local playerPowerArt = {MANA="Mana", RAGE="Rage", FOCUS="Focus", ENERGY="Energy"}
 local popupSuppressed, previousPopupSetting
 
 local function feature(key)
@@ -328,17 +330,17 @@ local function createPortraitTarget(frame)
 
     -- Use the native target-of-target cutouts. Anchor them to the artwork
     -- so their rounded edges stay fixed as the fill textures grow or shrink.
-    frame.health = targetBar(art, "RaidFrame-Hp-Fill", 8, true)
+    frame.health = targetBar(art, PLAYER_BAR_ATLAS .. "Health", 8, true)
     frame.health:SetSize(70, 10)
-    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", 44, -17)
+    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", 44.5, -17)
     targetMask(art, frame.health:GetStatusBarTexture(), "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health-Mask")
-        :SetPoint("TOPLEFT", art, "TOPLEFT", 15, -14)
+        :SetPoint("TOPLEFT", art, "TOPLEFT", 15.5, -14)
 
-    frame.power = targetBar(art, "RaidFrame-Hp-Fill", 7, true)
+    frame.power = targetBar(art, PLAYER_BAR_ATLAS .. "Mana", 7, true)
     frame.power:SetSize(70, 7)
-    frame.power:SetPoint("TOPLEFT", frame.health, "BOTTOMLEFT", 0, -1)
+    frame.power:SetPoint("TOPLEFT", frame.health, "BOTTOMLEFT", 0, -2)
     targetMask(art, frame.power:GetStatusBarTexture(), "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Mana-Mask")
-        :SetPoint("TOPLEFT", art, "TOPLEFT", 13, -24)
+        :SetPoint("TOPLEFT", art, "TOPLEFT", 13.5, -25)
 
     frame.name = targetName(art, "GameFontNormalSmall")
     frame.name:SetPoint("LEFT", art, "LEFT", 50, 12)
@@ -373,9 +375,13 @@ local function createPartyTarget(state)
     frame:EnableMouse(false)
     frame:SetFrameLevel(member:GetFrameLevel() + 3)
     frame:Hide()
-    if state.compact then createCompactTarget(frame)
-    else createPortraitTarget(frame) end
-    frame.health:SetStatusBarColor(0.17, 0.77, 0.18)
+    if state.compact then
+        createCompactTarget(frame)
+        frame.health:SetStatusBarColor(0.17, 0.77, 0.18)
+    else
+        createPortraitTarget(frame)
+        frame.health:SetStatusBarColor(1, 1, 1)
+    end
     state.targetFrame = frame
     return frame
 end
@@ -622,6 +628,29 @@ local function hidePartyTarget(state, unit)
     if state.targetFrame then state.targetFrame:Hide() end
 end
 
+local function updateTargetPowerArt(frame, token)
+    local color = PowerBarColor and PowerBarColor[token]
+    if frame.portrait then
+        if frame.powerArtToken == token then return end
+        local suffix = color and color.atlasElementName or playerPowerArt[token]
+        local atlas = suffix and PLAYER_BAR_ATLAS .. suffix
+        if atlas and C_Texture and C_Texture.GetAtlasInfo and not C_Texture.GetAtlasInfo(atlas) then
+            atlas = nil
+        end
+        local fill = frame.power:GetStatusBarTexture()
+        fill:SetAtlas(atlas or "RaidFrame-Hp-Fill")
+        frame.power:SetStatusBarTexture(fill)
+        frame.powerArtToken = token
+        if atlas then
+            -- Player bar art already contains its color and shading.
+            frame.power:SetStatusBarColor(1, 1, 1)
+            return
+        end
+    end
+    if color then frame.power:SetStatusBarColor(color.r, color.g, color.b)
+    else frame.power:SetStatusBarColor(0.1, 0.35, 0.9) end
+end
+
 local function updatePartyTarget(state, layout)
     local frame = state.targetFrame
     if not feature("showTargets") or not state.active or (state.compact == true) ~= raidStyle()
@@ -667,14 +696,12 @@ local function updatePartyTarget(state, layout)
     local okPower, _, token = pcall(UnitPowerType, unit)
     token = readable(token)
     local powerToken = okPower and type(token) == "string" and token or "UNKNOWN"
+    updateTargetPowerArt(frame, powerToken)
     if not updateTargetBar(frame.power, UnitPowerMax, UnitPower, unit, mode, powerToken) then
         frame.power:SetMinMaxValues(0, 1)
         frame.power:SetValue(0)
         updateTargetBarText(frame.power)
     end
-    local color = PowerBarColor and PowerBarColor[powerToken]
-    if color then frame.power:SetStatusBarColor(color.r, color.g, color.b)
-    else frame.power:SetStatusBarColor(0.1, 0.35, 0.9) end
     if frame.portrait then
         local guidOK, guid = attempt(UnitGUID, unit)
         guid = readable(guid)
