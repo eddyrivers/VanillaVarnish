@@ -338,8 +338,8 @@ local function createPortraitTarget(frame)
 
     local barLeft, barWidth = 44.5, 71.25
     frame.health = targetBar(art, PLAYER_BAR_ATLAS .. "Health", 8, true)
-    frame.health:SetSize(barWidth, 13)
-    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", barLeft, -17)
+    frame.health:SetSize(barWidth, 14.25)
+    frame.health:SetPoint("TOPLEFT", art, "TOPLEFT", barLeft, -16.375)
     fitPortraitTargetMask(frame.health, "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health-Mask", -29, 3, 10)
 
     frame.power = targetBar(art, PLAYER_BAR_ATLAS .. "Mana", 7, true)

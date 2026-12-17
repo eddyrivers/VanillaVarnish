@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.36.27
+
+- Portrait-style party target health bars fill more of their slot and stay vertically centered.
+
 ## 1.0.36.26
 
 - Portrait-style party target fills cover more of their health and resource slots.

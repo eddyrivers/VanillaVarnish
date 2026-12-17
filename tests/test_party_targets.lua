@@ -168,12 +168,12 @@ check(healthFill.atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Health"
     and powerFill.atlas == "UI-HUD-UnitFrame-Player-PortraitOn-Bar-Rage"
     and frame.health.point[2] == frame.chrome.parent and frame.health.point[3] == "TOPLEFT"
     and frame.power.point[2] == frame.chrome.parent and frame.power.point[3] == "TOPLEFT"
-    and frame.health.point[4] == 44.5 and frame.health.point[5] == -17
+    and frame.health.point[4] == 44.5 and frame.health.point[5] - frame.health.height / 2 == -23.5
     and frame.power.point[4] == 44.5 and frame.power.point[5] == -29
     and frame.health.width == 71.25 and frame.power.width == frame.health.width
-    and frame.health.height == 13 and frame.power.height == 8.5,
-    "Grow both fills without moving either top-left anchor")
-local maskScaleX, healthMaskScaleY, powerMaskScaleY = 71.25 / 70, 13 / 10, 8.5 / 7
+    and frame.health.height == 14.25 and frame.power.height == 8.5,
+    "Grow the health fill around its vertical center while preserving the resource fill")
+local maskScaleX, healthMaskScaleY, powerMaskScaleY = 71.25 / 70, 14.25 / 10, 8.5 / 7
 check(healthMask and powerMask and healthMask.useAtlasSize and powerMask.useAtlasSize
     and healthMask.atlas == "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Health-Mask"
     and powerMask.atlas == "UI-HUD-UnitFrame-Party-PortraitOn-Bar-Mana-Mask"
