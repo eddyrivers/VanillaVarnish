@@ -296,6 +296,67 @@ Mock.colorCallback(tip, {guid="different-unit"})
 assert(Mock.Text(1) == "Ada", "Do not color a different tooltip from the current mouseover")
 tip.unit = "mouseover"
 
+-- Hostile PvP tooltips may expose a readable class row but no unit token
+-- (or class API result). The native player-level row identifies the class.
+LOCALIZED_CLASS_NAMES_MALE = {ROGUE="Rogue", MAGE="Mage"}
+LOCALIZED_CLASS_NAMES_FEMALE = {ROGUE="Rogue", MAGE="Mage"}
+RAID_CLASS_COLORS.ROGUE = {r=1,g=0.96,b=0.41}
+local pvpLines = {"Grunt Test Player", "Guild", "Level 54 Orc (Player)", "Rogue", "Horde", "PvP"}
+local pvpData = {lines={{type=Enum.TooltipDataLineType.UnitLevel, lineIndex=3}}}
+local rogue = "|cfffff569"
+tip.unit = nil
+tip.primaryData = pvpData
+Mock.Lines(tip, pvpLines)
+Mock.colorCallback(tip, pvpData)
+assert(Mock.Text(1) == rogue .. pvpLines[1] .. "|r" and Mock.Text(4) == rogue .. "Rogue|r",
+    "Color visible PvP name/class rows even when the unit token is unavailable")
+assert(Mock.Text(2) == "Guild" and Mock.Text(5) == "Horde" and Mock.Text(6) == "PvP")
+Mock.colorCallback(tip, pvpData)
+assert(Mock.Text(4) == rogue .. "Rogue|r", "PvP color is not nested on refresh")
+addon.SetOption("unitColors", false)
+assert(Mock.Text(1) == pvpLines[1] and Mock.Text(4) == "Rogue")
+addon.SetOption("unitColors", true)
+assert(Mock.Text(4) == rogue .. "Rogue|r", "Re-enabling colors handles tokenless player tooltips")
+Mock.Lines(tip, {"Enemy NPC", "Guild", "Level 54 Orc", "Rogue"})
+Mock.colorCallback(tip, pvpData)
+assert(Mock.Text(1) == "Enemy NPC" and Mock.Text(4) == "Rogue", "No inference from NPC or arbitrary text")
+Mock.Lines(tip, pvpLines)
+GameTooltipTextLeft4.GetText = function() return {secret=true} end
+Mock.colorCallback(tip, pvpData)
+assert(Mock.Text(1) == pvpLines[1], "Never infer class from restricted tooltip text")
+-- Player details may contain no typed level/class metadata at all. Use the
+-- same class palette as the ordinary friendly-unit path, including when
+-- Blizzard wraps the class word in white markup.
+local untyped = {type=Enum.TooltipDataType.Unit, lines={}}
+tip.primaryData = untyped
+Mock.Lines(tip, pvpLines)
+Mock.colorCallback(tip, untyped)
+assert(Mock.Text(4) == rogue .. "Rogue|r", "Untyped hostile class row uses the ordinary class palette")
+addon.SetOption("unitColors", false)
+assert(Mock.Text(4) == "Rogue")
+addon.SetOption("unitColors", true)
+assert(Mock.Text(4) == rogue .. "Rogue|r")
+Mock.Lines(tip, {"Grunt Test Player", "Guild", "Level 54 Orc (Player)", "|cffffffffRogue|r", "Horde", "PvP"})
+Mock.colorCallback(tip, untyped)
+assert(Mock.Text(4):find(rogue .. "Rogue|r", 1, true), "White native class markup is recolored")
+Mock.Lines(tip, {"Enemy NPC", "Level 54 Orc", "Rogue"})
+Mock.colorCallback(tip, untyped)
+assert(Mock.Text(3) == "Rogue", "Unlabelled NPC rows are not guessed")
+Mock.Lines(tip, pvpLines)
+tip.primaryData = {type=999, lines={}}
+addon.RefreshModule()
+assert(Mock.Text(4) == "Rogue", "Refreshing a non-unit tooltip does not style arbitrary text")
+-- Use the same class lookup for enemy and friendly players even if the
+-- localized class is public but the class token is unavailable.
+tip.unit = "mouseover"
+data.localizedClass, data.class = "Rogue", {secret=true}
+Mock.Lines(tip, pvpLines)
+Mock.colorCallback(tip, untyped)
+assert(Mock.Text(4) == rogue .. "Rogue|r", "Readable class name can select the standard class color")
+data.localizedClass, data.class = nil, "MAGE"
+tip.primaryData = nil
+tip.unit = "mouseover"
+
 -- Secret and unavailable API values are cosmetic no-ops; one refused getter
 -- must not prevent subsequent hover tooltips from working.
 local secret = {secret=true}

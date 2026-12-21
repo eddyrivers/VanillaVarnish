@@ -145,6 +145,7 @@ portrait.Portrait:SetSize(37, 37)
 portrait.scale = 1.25
 function portrait:GetRect() return 40, self.top - self:GetHeight(), 180, self:GetHeight() end
 local debuff = stockCreateFrame("Frame", nil, portrait)
+local originalDebuffLevel = debuff:GetFrameLevel()
 debuff:SetSize(14, 14)
 debuff:SetPoint("TOPLEFT", portrait, "BOTTOMLEFT", 0, 0)
 debuff.filter, debuff.isBuff, debuff.auraInstanceID = "RAID", false, 12
@@ -223,15 +224,25 @@ check(frame.health.centerText.text == "" and frame.power.centerText.text == "", 
 statusText, statusMode = "1", "PERCENT"
 check(frame.mouseEnabled == false and frame.health.mouseEnabled == false and frame.power.mouseEnabled == false,
     "The display does not intercept clicks")
-local glow = debuff.vvDispelGlow
+local glow = debuff.vvDebuffGlow
 check(debuff:IsShown() and glow:IsShown() and Mock.Row(portrait):IsShown()
-    and debuff.point[4] - (glow.width - debuff.width) / 2 > frame.point[4] + frame.width,
-    "The target sits beside the member with room for the enlarged dispel glow and buff rows")
+    and debuff.point[2] == portrait and debuff.point[3] == "TOPRIGHT" and debuff.point[4] == 8
+    and debuff:GetFrameLevel() > frame.levelBadge:GetFrameLevel() and frame:GetAlpha() == 0.5,
+    "Show debuffs over the dimmed target at the party frame's right edge")
+debuff:Hide()
+Mock.Tick(0.21)
+check(frame:GetAlpha() == 1 and not glow.pulse:IsPlaying() and debuff:GetFrameLevel() == originalDebuffLevel,
+    "Removing the last debuff restores target opacity and the pooled icon's layer")
+debuff:Show()
+Mock.Event("UNIT_AURA", "party1")
+check(frame:GetAlpha() == 0.5 and debuff:GetFrameLevel() > frame.levelBadge:GetFrameLevel(),
+    "A newly shown debuff immediately dims the same target slot")
 
 local hit = assert(clickFor("party1target"))
 check(hit.parent == portrait and hit.point[2] == portrait and hit.attributes["*type1"] == "target"
-    and hit.mouseEnabled and hit.registeredClicks[1] == "LeftButtonDown",
-    "Use a native secure unit button for targeting and mouseover")
+    and hit.mouseEnabled and hit.registeredClicks[1] == "LeftButtonDown"
+    and debuff:GetFrameLevel() > hit:GetFrameLevel(),
+    "Keep uncovered targets clickable and layer the native debuff over the hitbox")
 check(hit.point[3] == frame.point[3] and hit.point[4] == frame.point[4] and hit.point[5] == frame.point[5]
     and hit.width == frame.width and hit.height == frame.height and hit:GetEffectiveScale() == 1.25,
     "The secure button follows the same native party anchor and scale as the visible frame")
@@ -267,7 +278,7 @@ check(not frame:IsShown() and not clickFor("party1target"),
 frame.health.SetValue = setValue
 restrictedExistence = {secret=true, testExists=true}
 Mock.Event("UNIT_TARGET", "party1")
-check(frame:IsShown() and frame:GetAlpha() == 1 and frame.health.value == secretHealth
+check(frame:IsShown() and frame:GetAlpha() == 0.5 and frame.health.value == secretHealth
     and frame.portrait.textureValue == "Interface\\\\Icons\\\\INV_Misc_QuestionMark",
     "Keep the bars and use a neutral portrait when the target exists but portrait access is restricted")
 restrictedExistence.testExists = false
@@ -280,12 +291,13 @@ local wolf = targets.party1target
 targets.party1target = nil
 nativeUnitWatch()
 Mock.Event("UNIT_TARGET", "party1")
-check(not frame:IsShown(), "Clear the display immediately when the member loses their target")
+check(not frame:IsShown() and debuff:IsShown() and debuff.point[4] == 8 and glow.pulse:IsPlaying(),
+    "Losing the target leaves the pulsing debuff beside the party member")
 targets.party1target = wolf
 wolf.health, wolf.guid, wolf.power, wolf.name, wolf.level, wolf.difficulty = 28, "boar", nil, "Boar", 9, nil
 nativeUnitWatch()
 Mock.Event("UNIT_TARGET", "party1")
-check(frame:IsShown() and frame.portrait.textureValue == "boar" and frame.health.value == 28
+check(frame:IsShown() and frame:GetAlpha() == 0.5 and frame.portrait.textureValue == "boar" and frame.health.value == 28
     and frame.power.value == 0 and clickFor("party1target") == hit and frame.name.text == "Boar"
     and frame.levelBadge.text.text == 9 and frame.levelBadge.text.color[2] == easy.g and frame.power.centerText.text == "",
     "Refresh name, level, bars, and unit input on a combat target change even without native con data")
@@ -304,7 +316,8 @@ check(not display(lateMember), "New members defer their display until combat end
 Mock.combat = false
 Mock.Event("PLAYER_REGEN_ENABLED")
 check(display(lateMember):IsShown(), "Prepare and show the late member's target after combat")
-check(clickFor("party1target") == hit and frame:GetAlpha() == 1, "Restore the same hitbox and normal opacity after combat")
+check(clickFor("party1target") == hit and frame:GetAlpha() == 0.5
+    and display(lateMember):GetAlpha() == 1, "Preserve the hitbox and dim only the debuffed member's target")
 
 portrait.displayedUnit = "party2"
 Mock.Event("GROUP_ROSTER_UPDATE")
@@ -313,6 +326,8 @@ check(hit.attributes.unit == "party2target" and hit:IsShown(), "A reused display
 Mock.active = {lateMember}
 Mock.Event("GROUP_ROSTER_UPDATE")
 check(not frame:IsShown() and not hit:IsShown(), "Hide the display and block input from released portrait members")
+check(debuff:GetFrameLevel() == originalDebuffLevel and not glow.pulse:IsPlaying(),
+    "Releasing the member restores its debuff layer and stops the pulse")
 
 local function compactMember(unit, left, bottom, scale)
     local member = stockCreateFrame("Button")

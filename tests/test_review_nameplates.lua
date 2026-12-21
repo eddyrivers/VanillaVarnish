@@ -29,13 +29,16 @@ Mock.Event("UNIT_FACTION", "nameplate1")
 check(icon:IsShown() and icon.texture.texture == "Interface\\TargetingFrame\\UI-PVP-Alliance",
     "PvP-flagged Alliance players show the Alliance icon")
 local healthBar = first.UnitFrame.HealthBarsContainer.healthBar
-check(icon.height == healthBar.height * 1.2, "The faction icon scales slightly taller than its health bar")
+check(icon.height == healthBar.height * 1.5, "The faction icon is at least 50% taller than its health bar")
+check(icon.texture.texCoord and icon.texture.texCoord[1] == 3 / 64
+    and icon.texture.texCoord[2] == 35 / 64 and icon.texture.texCoord[3] == 5 / 64
+    and icon.texture.texCoord[4] == 37 / 64, "The faction artwork is cropped to fill its 1.5x frame")
 local iconPoint = icon.points[#icon.points]
 check(iconPoint[1] == "RIGHT" and iconPoint[2] == healthBar and iconPoint[3] == "LEFT"
-    and iconPoint[4] > 0 and iconPoint[4] < 2, "The icon overlaps the health bar's left edge by about one screen pixel")
+    and iconPoint[4] > 0 and iconPoint[4] < 2, "The icon covers only the health bar's left border by about one screen pixel")
 healthBar:SetHeight(14)
 Mock.Tick(0.2)
-check(icon.height == 14 * 1.2, "The faction icon follows changes to health bar height")
+check(icon.height == 14 * 1.5, "The faction icon follows changes to health bar height")
 Mock.factions.nameplate1 = "Horde"
 Mock.Event("UNIT_FACTION", "nameplate1")
 check(icon.texture.texture == "Interface\\TargetingFrame\\UI-PVP-Horde", "Faction changes update the icon")

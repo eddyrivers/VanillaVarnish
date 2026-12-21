@@ -122,21 +122,22 @@ for index, icon in ipairs(native) do
             and icon.point[4] == 8 and icon.point[5] == -24.5,
             "The debuff row sits beyond the bars at portrait height, clear of buffs")
     end
-    local glow = assert(icon.vvDispelGlow)
+    local glow = assert(icon.vvDebuffGlow)
     assert(glow:IsShown() and glow.pulse:IsPlaying() and glow.pulse.looping == "BOUNCE")
     assert(glow.pulse.animation.from == 0.35 and glow.pulse.animation.to == 1
         and glow.pulse.animation.duration == 0.6, "Dispellable debuffs have a repeating soft pulse")
     for channel = 1, 3 do assert(glow.color[channel] == expected[index][channel]) end
 end
-local pulse = native[1].vvDispelGlow.pulse
+local pulse = native[1].vvDebuffGlow.pulse
 local plays = pulse.plays
 Mock.Event("UNIT_AURA", "party1")
 assert(pulse.plays == plays, "Aura refreshes must not restart the pulse")
 Mock.dispellable.party1[2] = nil
 Mock.Event("UNIT_AURA", "party1")
 assert(native[2].width == 14 and native[1].width == 28, "Only currently dispellable auras are enlarged")
-assert(not native[2].vvDispelGlow:IsShown() and not native[2].vvDispelGlow.pulse:IsPlaying(),
-    "A debuff that is no longer dispellable loses its glow")
+local ordinaryGlow = native[2].vvDebuffGlow
+assert(ordinaryGlow:IsShown() and ordinaryGlow.pulse:IsPlaying() and ordinaryGlow.color[1] > ordinaryGlow.color[2],
+    "An ordinary debuff keeps a warm pulse after losing its dispel treatment")
 Mock.dispellable.party1 = {}
 Mock.Event("UNIT_AURA", "party1")
 assert(native[1].point[3] == "TOPRIGHT" and native[1].point[5] == -24.5,
@@ -144,7 +145,7 @@ assert(native[1].point[3] == "TOPRIGHT" and native[1].point[5] == -24.5,
 Mock.dispellable.party1 = {{auraInstanceID=101, dispelName="Curse"}}
 Mock.Event("UNIT_AURA", "party1")
 native[1]:Hide()
-assert(native[1].width == 14 and not pulse:IsPlaying() and not native[1].vvDispelGlow:IsShown(),
+assert(native[1].width == 14 and not pulse:IsPlaying() and not native[1].vvDebuffGlow:IsShown(),
     "Pool release removes the glow and enlarged sizing immediately")
 native[1]:Show()
 Mock.Event("UNIT_AURA", "party1")
@@ -175,12 +176,13 @@ native[1].auraInstanceID = 500
 native[1].DebuffBorder:SetVertexColor(0, 0.6, 0, 1)
 native[1]:Show()
 Mock.Event("UNIT_AURA", "party1")
-assert(native[1].width == 28 and native[1].vvDispelGlow.color[2] == 0.6 and pulse:IsPlaying(),
+assert(native[1].width == 28 and native[1].vvDebuffGlow.color[2] == 0.6 and pulse:IsPlaying(),
     "A newly pooled combat dispel uses the native capability filter and color")
 native[1].filter = {secret=true}
 native[1].isBuff = false
 Mock.Event("UNIT_AURA", "party1")
-assert(native[1].width == 14 and not pulse:IsPlaying(), "An unreadable capability cannot trigger a glow")
+assert(native[1].width == 14 and pulse:IsPlaying() and native[1].vvDebuffGlow.color[1] > native[1].vvDebuffGlow.color[2],
+    "An unreadable dispel capability keeps the ordinary pulse and size")
 native[1].filter = "RAID"
 Mock.Event("UNIT_AURA", "party1")
 vv.Party.SetOption("buffs", false)
@@ -188,7 +190,7 @@ assert(combatReads == 0, "Combat debuff decoration never calls the restricted de
 for index, icon in ipairs(native) do
     assert(icon.width == 14 and icon.point[2] == member and icon.point[4] == (index-1)*16,
         "Disabling restores native aura geometry")
-    assert(not icon.vvDispelGlow:IsShown() and not icon.vvDispelGlow.pulse:IsPlaying(),
+    assert(not icon.vvDebuffGlow:IsShown() and not icon.vvDebuffGlow.pulse:IsPlaying(),
         "Disabling restores native debuffs without a lingering glow")
 end
 Mock.combat = false
@@ -242,4 +244,3 @@ assert(not row:IsShown() and member:GetHeight() == 95, "Combat switch hides rows
 Mock.combat = false
 Mock.Event("PLAYER_REGEN_ENABLED")
 assert(member:GetHeight() == 53)
-

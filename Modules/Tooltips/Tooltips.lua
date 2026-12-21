@@ -166,8 +166,12 @@ local function DisplayedUnit(tooltip, data)
     data = Known(data) or Read(tooltip.GetPrimaryTooltipData, tooltip)
     if type(data) ~= "table" then return end
     local ok, guid = pcall(function() return Known(data.guid) end)
-    local mouseoverGUID = Read(UnitGUID, "mouseover")
-    if ok and type(guid) == "string" and guid == mouseoverGUID then return "mouseover" end
+    if not ok or type(guid) ~= "string" then return end
+    -- The native displayed-unit helper also asks for the name; resolve a
+    -- readable tooltip GUID directly when that combined lookup fails.
+    local resolved = Read(UnitTokenFromGUID, guid)
+    if type(resolved) == "string" and resolved ~= "" then return resolved end
+    if guid == Read(UnitGUID, "mouseover") then return "mouseover" end
 end
 
 local function RememberWorldHover(tooltip)
@@ -265,15 +269,76 @@ local function TintLevelNumber(text, level, code)
     return text:sub(1, first - 1) .. code .. text:sub(first, last) .. "|r" .. text:sub(last + 1)
 end
 
-local function StyleUnitTooltip(tooltip, data)
+local function LeftLine(tooltip, name, index)
+    return Read(tooltip.GetLeftLine, tooltip, index)
+        or (type(name) == "string" and _G[name .. "TextLeft" .. index])
+end
+
+local function OriginalText(line)
+    local text = line and Read(line.GetText, line)
+    if type(text) ~= "string" then return end
+    local record = changedLines[line]
+    return record and text == record.colored and record.original or text
+end
+
+local function PlainText(text)
+    if type(text) ~= "string" then return end
+    return text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):match("^%s*(.-)%s*$")
+end
+
+local function PlayerLevelLine(text)
+    text = PlainText(text)
+    if not text then return false end
+    local marker = "(" .. (type(PLAYER) == "string" and PLAYER or "Player") .. ")"
+    if text:sub(-#marker) ~= marker then return false end
+    -- Some native player tooltips use an untyped detail row. Match the
+    -- localized level format, not just any occurrence of "(Player)".
+    local example = LevelText(987654321)
+    local pattern = example:gsub("([^%w])", "%%%1"):gsub("987654321", function() return "%d+" end)
+    return text:match("^" .. pattern .. "%s") ~= nil
+end
+
+local function ClassCodeForName(className)
+    if type(className) ~= "string" then return end
+    for _, names in ipairs({LOCALIZED_CLASS_NAMES_MALE or {}, LOCALIZED_CLASS_NAMES_FEMALE or {}}) do
+        for token, localized in pairs(names) do
+            if localized == className then
+                return ColorCode(RAID_CLASS_COLORS and RAID_CLASS_COLORS[token])
+            end
+        end
+    end
+end
+
+local function DisplayedClass(tooltip, tooltipName, count, levelLines, player, isUnitTooltip)
+    -- PvP tooltips can show the class explicitly even when no readable unit
+    -- token/class is available. Color only the already readable class row
+    -- immediately after a native player level row; never inspect secret text,
+    -- or identify a player by an arbitrary class word in a guild/quest line.
+    if player == false then return end
+    for index = 2, count - 1 do
+        local levelText = OriginalText(LeftLine(tooltip, tooltipName, index))
+        if (levelLines[index] and (player == true or PlayerLevelLine(levelText)))
+            or (isUnitTooltip and PlayerLevelLine(levelText)) then
+            local classText = PlainText(OriginalText(LeftLine(tooltip, tooltipName, index + 1)))
+            local code = ClassCodeForName(classText)
+            if code then return classText, code, index + 1 end
+        end
+    end
+end
+
+local function StyleUnitTooltip(tooltip, data, unitCallback)
     if not Enabled() or not hooked[tooltip] or not Allowed(tooltip) then return end
     local unit = addon.db.unitColors and DisplayedUnit(tooltip, data)
-    local className, classCode, name, fullName, race
-    if unit and Read(UnitIsPlayer, unit) == true and UnitClass then
+    local className, classCode, name, fullName, race, classLine
+    local player = unit and Read(UnitIsPlayer, unit)
+    if player == true and UnitClass then
         local ok, localized, token = pcall(UnitClass, unit)
         localized, token = Known(localized), Known(token)
-        if ok and type(localized) == "string" and type(token) == "string" then
-            className, classCode = localized, ColorCode(RAID_CLASS_COLORS and RAID_CLASS_COLORS[token])
+        if ok and type(localized) == "string" then
+            if type(token) ~= "string" then token = Read(UnitClassBase, unit) end
+            className = localized
+            classCode = type(token) == "string" and ColorCode(RAID_CLASS_COLORS and RAID_CLASS_COLORS[token])
+                or ClassCodeForName(localized)
             race = Read(UnitRace, unit)
         end
         if classCode and UnitName then
@@ -296,18 +361,27 @@ local function StyleUnitTooltip(tooltip, data)
     local levelCode = hostile and levelText and Difficulty(unit, level) or nil
     local levelLines, questLines = UnitLineDetails(tooltip, data)
     local count, tooltipName = Read(tooltip.NumLines, tooltip), Read(tooltip.GetName, tooltip)
-    if type(count) ~= "number" or type(tooltipName) ~= "string" then return end
+    if type(count) ~= "number" then return end
+    if addon.db.unitColors and not classCode then
+        local primary = Known(data) or Read(tooltip.GetPrimaryTooltipData, tooltip)
+        local kind = type(primary) == "table" and Read(function() return primary.type end)
+        local unitType = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Unit
+        local isUnitTooltip = player == true or unitCallback or (unitType ~= nil and kind == unitType)
+        className, classCode, classLine = DisplayedClass(tooltip, tooltipName, count, levelLines, player, isUnitTooltip)
+    end
     for index = 1, count do
-        local line = _G[tooltipName .. "TextLeft" .. index]
-        local text = line and Read(line.GetText, line)
+        local line = LeftLine(tooltip, tooltipName, index)
+        local text = OriginalText(line)
         if type(text) == "string" then
-            local record = changedLines[line]
-            if record and text == record.colored then text = record.original end
             local colored = text
             if questLines[index] then
                 colored = FormatQuestLevel(text, questLines[index])
             elseif index == 1 and name then
                 colored = Tint(text, text:find(fullName, 1, true) and fullName or name, classCode)
+            elseif index == 1 and classLine then
+                -- When the name API is unavailable, the visible player header
+                -- can still be colored directly, without reconstructing a name.
+                colored = Tint(text, text, classCode)
             elseif index > 1 then
                 colored = Tint(colored, levelText, levelCode)
                 if colored == text and levelLines[index] and levelText then
@@ -315,8 +389,8 @@ local function StyleUnitTooltip(tooltip, data)
                 end
                 -- Do not color class words inside guilds, quest objectives or
                 -- flavor text: only a unit's level/class detail line.
-                if text == className or levelLines[index] or (levelText and text:find(levelText, 1, true))
-                    or (type(race) == "string" and text == race .. " " .. (className or "")) then
+                if index == classLine or (not classLine and (PlainText(text) == className or levelLines[index] or (levelText and text:find(levelText, 1, true))
+                    or (type(race) == "string" and text == race .. " " .. (className or "")))) then
                     colored = Tint(colored, className, classCode)
                 end
             end
@@ -369,7 +443,15 @@ local function InstallHooks()
                     if Read(self.IsShown, self) == true then
                         worldHover[self] = true
                         FinishAnchor(self)
+                        -- A world-cursor refresh can build its player details
+                        -- without dispatching the normal unit post-call.
+                        StyleUnitTooltip(self, nil, true)
                     end
+                end)
+            end
+            if tooltip.SetUnit then
+                hooksecurefunc(tooltip, "SetUnit", function(self)
+                    if Read(self.IsShown, self) == true then StyleUnitTooltip(self, nil, true) end
                 end)
             end
             if tooltip.FadeOut then
@@ -474,7 +556,9 @@ driver:SetScript("OnEvent", function(_, event, name)
     elseif event == "PLAYER_LOGIN" then
         addon.RefreshModule()
         if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Unit then
-            TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, StyleUnitTooltip)
+            TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip, data)
+                StyleUnitTooltip(tooltip, data, true)
+            end)
         end
         addon.RegisterOptions()
     elseif event == "UPDATE_MOUSEOVER_UNIT" and addon.db then

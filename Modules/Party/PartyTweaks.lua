@@ -29,7 +29,10 @@ local colorHealth
 local TARGET_GAP, TARGET_ART_SCALE = 8, 0.75
 local TARGET_ART_WIDTH, TARGET_ART_HEIGHT = 120, 49
 local TARGET_WIDTH = TARGET_ART_WIDTH * TARGET_ART_SCALE
-local TARGET_DEBUFF_GAP = 16
+local TARGET_FRAME_LEVEL_OFFSET = 3
+local DEBUFF_FRAME_LEVEL_OFFSET = TARGET_FRAME_LEVEL_OFFSET + 5
+local DEBUFF_TARGET_ALPHA = 0.5
+local ordinaryDebuffGlow = {r=0.8, g=0.35, b=0.15}
 local PLAYER_BAR_ATLAS = "UI-HUD-UnitFrame-Player-PortraitOn-Bar-"
 local playerPowerArt = {MANA="Mana", RAGE="Rage", FOCUS="Focus", ENERGY="Energy"}
 local popupSuppressed, previousPopupSetting
@@ -351,6 +354,7 @@ local function createPortraitTarget(frame)
     frame.name:SetPoint("LEFT", art, "LEFT", 50, 12)
     frame.name:SetPoint("RIGHT", art, "RIGHT", -8, 12)
     frame.levelBadge = createLevelBadge(art, 19)
+    frame.levelBadge.text:SetTextHeight(9)
     frame.levelBadge:SetPoint("CENTER", frame.portrait, "BOTTOMLEFT", 5, 5)
 end
 
@@ -367,7 +371,7 @@ local function createCompactTarget(frame)
     powerBackground:SetAllPoints()
 
     frame.levelBadge = createLevelBadge(frame, 13)
-    frame.levelBadge.text:SetTextHeight(8)
+    frame.levelBadge.text:SetTextHeight(7)
     frame.levelBadge:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -1)
     frame.name = targetName(frame, "GameFontHighlightSmall")
     frame.name:SetPoint("LEFT", frame, "TOPLEFT", 3, -7)
@@ -378,7 +382,7 @@ local function createPartyTarget(state)
     local member = state.member
     local frame = CreateFrame("Frame", nil, member)
     frame:EnableMouse(false)
-    frame:SetFrameLevel(member:GetFrameLevel() + 3)
+    frame:SetFrameLevel(member:GetFrameLevel() + TARGET_FRAME_LEVEL_OFFSET)
     frame:Hide()
     if state.compact then
         createCompactTarget(frame)
@@ -681,18 +685,20 @@ local function updatePartyTarget(state, layout)
         hidePartyTarget(state, unit)
         return
     end
+    local alpha = state.debuffStyles and next(state.debuffStyles) and DEBUFF_TARGET_ALPHA or 1
     if restrictedExistence then
         -- The client applies restricted existence to both the alpha and the
         -- secure unit watcher's visibility.
-        if not frame.SetAlphaFromBoolean or not attempt(frame.SetAlphaFromBoolean, frame, exists, 1, 0) then
+        if not frame.SetAlphaFromBoolean or not attempt(frame.SetAlphaFromBoolean, frame, exists, alpha, 0) then
             hidePartyTarget(state, unit)
             return
         end
         frame.restrictedExistence = true
-    elseif frame.restrictedExistence then
-        frame:SetAlpha(1)
+    elseif frame.restrictedExistence or frame.debuffAlpha ~= alpha then
+        frame:SetAlpha(alpha)
         frame.restrictedExistence = nil
     end
+    frame.debuffAlpha = alpha
     local mode = readable(targetTextMode(state))
     if not updateTargetBar(frame.health, UnitHealthMax, UnitHealth, unit, mode) then
         hidePartyTarget(state, unit)
@@ -1699,13 +1705,13 @@ local function installPartyLayout()
 end
 
 local function stopDebuffGlow(icon)
-    if not icon.vvDispelGlow then return end
-    icon.vvDispelGlow.pulse:Stop()
-    icon.vvDispelGlow:Hide()
+    if not icon.vvDebuffGlow then return end
+    icon.vvDebuffGlow.pulse:Stop()
+    icon.vvDebuffGlow:Hide()
 end
 
 local function showDebuffGlow(icon, color)
-    local glow = icon.vvDispelGlow
+    local glow = icon.vvDebuffGlow
     if not glow then
         glow = icon:CreateTexture(nil, "OVERLAY")
         glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
@@ -1718,7 +1724,7 @@ local function showDebuffGlow(icon, color)
         alpha:SetDuration(0.6)
         alpha:SetSmoothing("IN_OUT")
         glow.pulse:SetLooping("BOUNCE")
-        icon.vvDispelGlow = glow
+        icon.vvDebuffGlow = glow
     end
     glow:SetSize(icon:GetWidth() * 1.8, icon:GetHeight() * 1.8)
     glow:SetVertexColor(color.r, color.g, color.b)
@@ -1726,17 +1732,22 @@ local function showDebuffGlow(icon, color)
     if not glow.pulse:IsPlaying() then glow.pulse:Play() end
 end
 
+local function restoreDebuff(icon, original)
+    stopDebuffGlow(icon)
+    attempt(icon.SetSize, icon, original.width, original.height)
+    attempt(function()
+        icon:ClearAllPoints()
+        for _, point in ipairs(original.points) do icon:SetPoint(unpack(point)) end
+    end)
+    if original.level then attempt(icon.SetFrameLevel, icon, original.level) end
+    if original.color and icon.DebuffBorder then
+        attempt(icon.DebuffBorder.SetVertexColor, icon.DebuffBorder, unpack(original.color))
+    end
+end
+
 local function restoreDebuffs(state)
     if not state.debuffStyles then return end
-    for icon, original in pairs(state.debuffStyles) do
-        stopDebuffGlow(icon)
-        attempt(function()
-            icon:SetSize(original.width, original.height)
-            icon:ClearAllPoints()
-            for _, point in ipairs(original.points) do icon:SetPoint(unpack(point)) end
-            if original.color then icon.DebuffBorder:SetVertexColor(unpack(original.color)) end
-        end)
-    end
+    for icon, original in pairs(state.debuffStyles) do restoreDebuff(icon, original) end
     state.debuffStyles = nil
 end
 
@@ -1747,7 +1758,10 @@ local function updateDebuffs(state)
         return
     end
     local unit, pool = memberUnit(member), member.AuraFramePool
-    if not unit or not pool or not pool.EnumerateActive then return end
+    if not unit or not pool or not pool.EnumerateActive then
+        restoreDebuffs(state)
+        return
+    end
     local container = member.AuraFrameContainer
     if container and container.Layout and state.debuffContainer ~= container then
         state.debuffContainer = container
@@ -1799,10 +1813,9 @@ local function updateDebuffs(state)
     end
     table.sort(icons, function(a, b) return a.order < b.order end)
     state.debuffStyles = state.debuffStyles or {}
-    -- Reserve the target slot even while the member has no target so that
-    -- dispellable icons do not jump as the member changes targets.
     local centerY = portraitCenterY(member)
-    local targetInset = feature("showTargets") and (TARGET_WIDTH + TARGET_DEBUFF_GAP) or 0
+    -- The target's artwork and level badge sit above its root frame.
+    local overlapLevel = feature("showTargets") and member:GetFrameLevel() + DEBUFF_FRAME_LEVEL_OFFSET
     local previous
     for _, entry in ipairs(icons) do
         local icon, color = entry.icon, entry.color
@@ -1822,20 +1835,12 @@ local function updateDebuffs(state)
                 if not debuffHooks[icon] then
                     debuffHooks[icon] = true
                     icon:HookScript("OnHide", function()
-                        stopDebuffGlow(icon)
                         local saved = state.debuffStyles and state.debuffStyles[icon]
                         if not saved then return end
                         -- OnHide also runs when the parent disappears. Restore
                         -- the entire decoration here; the pool's resetter then
                         -- clears anchors before another aura acquires the frame.
-                        attempt(icon.SetSize, icon, saved.width, saved.height)
-                        attempt(function()
-                            icon:ClearAllPoints()
-                            for _, point in ipairs(saved.points) do icon:SetPoint(unpack(point)) end
-                        end)
-                        if saved.color and icon.DebuffBorder then
-                            attempt(icon.DebuffBorder.SetVertexColor, icon.DebuffBorder, unpack(saved.color))
-                        end
+                        restoreDebuff(icon, saved)
                         state.debuffStyles[icon] = nil
                     end)
                 end
@@ -1843,12 +1848,20 @@ local function updateDebuffs(state)
             icon:SetSize(original.width * (color and 2 or 1), original.height * (color and 2 or 1))
             icon:ClearAllPoints()
             if previous then icon:SetPoint("LEFT", previous, "RIGHT", 8, 0)
-            else icon:SetPoint("LEFT", member, "TOPRIGHT", 8 + targetInset, centerY) end
+            else icon:SetPoint("LEFT", member, "TOPRIGHT", 8, centerY) end
+            local level = readable(icon:GetFrameLevel())
+            if overlapLevel and type(level) == "number" and level < overlapLevel then
+                icon:SetFrameLevel(overlapLevel)
+                original.level = original.level or level
+            elseif not overlapLevel and original.level then
+                icon:SetFrameLevel(original.level)
+                original.level = nil
+            end
             if icon.DebuffBorder then
                 if color then icon.DebuffBorder:SetVertexColor(color.r, color.g, color.b, 1)
                 elseif original.color then icon.DebuffBorder:SetVertexColor(unpack(original.color)) end
             end
-            if color then showDebuffGlow(icon, color) else stopDebuffGlow(icon) end
+            showDebuffGlow(icon, color or ordinaryDebuffGlow)
         end)
         previous = icon
     end
@@ -2082,4 +2095,3 @@ function addon.HandleSlash(message)
 end
 
 addon.RefreshModule = refresh
-

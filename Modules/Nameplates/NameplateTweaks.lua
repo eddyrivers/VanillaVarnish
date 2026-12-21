@@ -339,6 +339,9 @@ local function StateFor(plate)
         state.pvpIcon:Hide()
         state.pvpIcon.texture = state.pvpIcon:CreateTexture(nil, "ARTWORK")
         state.pvpIcon.texture:SetAllPoints(state.pvpIcon)
+        -- The faction textures reserve most of their 64x64 image for padding.
+        -- Crop to the 32x32 emblem so the visible badge matches the frame size.
+        state.pvpIcon.texture:SetTexCoord(3 / 64, 35 / 64, 5 / 64, 37 / 64)
         for _, kind in ipairs({"loot", "kill", "other"}) do
             state.markers[kind] = CreateMarker(frame, kind)
         end
@@ -376,8 +379,8 @@ local function UpdateFactionIcon(state)
     icon:ClearAllPoints()
     local pixel = PixelUtil and PixelUtil.GetPixelToUIUnitFactor
         and PixelUtil.GetPixelToUIUnitFactor() / icon:GetEffectiveScale() or 1
-    icon:SetSize(height * 1.2, height * 1.2)
-    -- Let the faction badge sit just over the health bar's left edge.
+    icon:SetSize(height * 1.5, height * 1.5)
+    -- Cover the health bar's left border by one screen pixel.
     icon:SetPoint("RIGHT", healthBar, "LEFT", pixel, 0)
     icon:Show()
 end

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.36.28
+
+### Party frames
+
+- **Party member targets:** See what each member is targeting at a glance! Miniature frames show a portrait (in portrait style), name, difficulty-colored level, and health and resource bars. They follow your party's frame style and status-text settings, disappear when there is no target, and support clicking to target and mouseover bindings. Enable **Show party member targets** in Party frames settings.
+- **Party member levels:** Add player-style circular level badges to portrait party frames with **Show party member levels**. The badges stay legible without exposing the faded portrait behind them.
+- Debuffs stay immediately beside the party member, even when they have no target. They pulse over a dimmed target frame so you can spot a debuff without losing track of the target. Dispels retain their larger icons and type-colored glow, including in combat when the game provides the needed information.
+- bugfix: Portrait party frames have smoother borders, especially at fractional UI scales.
+- bugfix: Party buff borders no longer get clipped at the top of their rows.
+
+### Nameplates and tooltips
+
+- **PvP faction icons:** See the Horde or Alliance emblem immediately to the left of PvP-flagged units' nameplate health bars. The visible badge scales with the bar. Toggle it under Nameplates settings.
+- bugfix: Enemy player names and class labels in tooltips use their usual class colors when readable information is available.
+
+New party and nameplate options are saved in profiles and presets.
+
 ## 1.0.36.27
 
 - Portrait-style party target health bars fill more of their slot and stay vertically centered.
